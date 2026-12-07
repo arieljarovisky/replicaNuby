@@ -663,6 +663,11 @@ admin.get('/stores/:id/categories', asyncH(async (req, res) => {
   res.json(await sf.categories(s));
 }));
 
+admin.get('/stores/:id/product-categories', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  res.json(await sf.productCategories(s));
+}));
+
 admin.get('/stores/:id/products', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   if (!s.access_token) return res.json([]);
