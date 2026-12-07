@@ -189,7 +189,7 @@ async function products(store, ids) {
         const price = Number(v.promotional_price) || Number(v.price);
         const cmp = Number(v.compare_at_price) || (v.promotional_price ? Number(v.price) : 0);
         return {
-          name: tn.pickLang(p.name), price: money(price), compare: cmp > price ? money(cmp) : '',
+          name: tn.pickLang(p.name), price: money(price), priceValue: price || 0, compare: cmp > price ? money(cmp) : '',
           image: (p.images && p.images[0] && p.images[0].src) || '',
           url: p.canonical_url || (store.domain ? `https://${store.domain}/productos/${tn.pickLang(p.handle)}/` : '')
         };

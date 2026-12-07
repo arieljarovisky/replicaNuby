@@ -275,7 +275,13 @@
     { key: 'reels', icon: '🎬', title: 'Carrusel de reels', group: 'Inicio de la tienda', page: 'home',
       desc: 'Videos verticales en el inicio con el producto, el precio y "Comprar".',
       sections: [{ t: 'Reels', fields: [{ k: 'title', l: 'Título', t: 'text', full: 1 }, { k: 'position', l: 'Dónde', t: 'select', o: [['beforeFooter', 'Antes del pie de página'], ['top', 'Arriba de todo'], ['before', 'Antes de una sección (avanzado)'], ['after', 'Después de una sección (avanzado)']] }, { k: 'anchor', l: 'Sección (avanzado)', t: 'text', ph: '.js-home-featured' },
-        { k: 'items', t: 'rows', full: 1, add: { productId: '', video: '' }, cols: [{ k: 'productId', l: 'Producto', t: 'product', w: '1.2fr' }, { k: 'video', l: 'Video (mp4)', t: 'media', w: '1.6fr' }] }] }] },
+        { k: 'items', t: 'rows', full: 1, add: { productId: '', video: '' }, cols: [{ k: 'productId', l: 'Producto', t: 'product', w: '1.2fr' }, { k: 'video', l: 'Video (mp4)', t: 'media', w: '1.6fr' }] }] },
+        { t: 'Debajo de cada video', fields: [
+          { k: 'showThumb', l: 'Mostrar la foto del producto', t: 'bool', full: 1 },
+          { k: 'installmentsText', l: 'Texto de cuotas', t: 'text', help: 'Vacío = no mostrar' }, { k: 'installmentsColor', l: 'Color', t: 'color' },
+          { k: 'transferDiscount', l: '% de descuento por transferencia', t: 'number', help: '0 = no mostrar' }, { k: 'transferColor', l: 'Color', t: 'color' },
+          { k: 'transferText', l: 'Texto después del precio', t: 'text' }, { k: 'buttonText', l: 'Texto del botón', t: 'text' },
+          { k: 'buttonBg', l: 'Color del botón', t: 'color' }, { k: 'buttonColor', l: 'Texto del botón', t: 'color' }] }] },
     { key: 'whatsapp', icon: '💬', title: 'Botón de WhatsApp', group: 'Inicio de la tienda', page: 'product',
       desc: 'Botón flotante con un mensaje que ya incluye el producto que está mirando.',
       sections: [{ t: 'Botón', fields: [{ k: 'phone', l: 'Número', t: 'text', ph: '5491123456789', help: 'Con código de país, sin + ni espacios' }, { k: 'position', l: 'Posición', t: 'select', o: POS }, { k: 'tooltip', l: 'Globo de texto', t: 'text', full: 1 }, { k: 'message', l: 'Mensaje general', t: 'text', full: 1 }, { k: 'productMessage', l: 'Mensaje en un producto', t: 'text', full: 1 }] }] }

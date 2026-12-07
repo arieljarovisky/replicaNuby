@@ -101,7 +101,12 @@
     beforeAfter: { enabled: false, title: 'Antes y después', items: [] },   // {match, value, before, after}
     media: { enabled: false, title: 'Mirá cómo queda', items: [] },        // {match, value, urls}
     view360: { enabled: false, buttonText: '🔄 Ver en 360°', items: [] },  // {match, value, urls}
-    reels: { enabled: false, title: 'Mirá nuestros productos en acción', position: 'beforeFooter', anchor: '', items: [] }, // {productId, video}
+    reels: {
+      enabled: false, title: '', position: 'beforeFooter', anchor: '', items: [], // {productId, video}
+      buttonText: 'Comprar', buttonBg: '#4f95cf', buttonColor: '#ffffff', showThumb: true,
+      installmentsText: 'Hasta 6 cuotas sin interés', installmentsColor: '#3d8bd1',
+      transferDiscount: 15, transferText: 'con transferencia', transferColor: '#e53935'
+    },
 
     whatsapp: {
       enabled: true, phone: '', message: '¡Hola! Tengo una consulta.',
@@ -432,12 +437,22 @@
       '.tw-media{margin:24px 0}.tw-strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}',
       '.tw-strip>*{flex:0 0 auto;scroll-snap-align:start}',
       '.tw-media-item{width:220px;height:300px;border-radius:var(--tw-r);overflow:hidden;background:#f2f2f2}.tw-media-item img,.tw-media-item video{width:100%;height:100%;object-fit:cover;display:block}',
-      '.tw-reels{max-width:1200px;margin:32px auto;padding:0 16px}',
-      '.tw-reel{position:relative;width:210px;aspect-ratio:9/16;border-radius:calc(var(--tw-r) + 4px);overflow:hidden;background:#111;color:#fff}',
-      '.tw-reel video{width:100%;height:100%;object-fit:cover;display:block}',
-      '.tw-reel-info{position:absolute;left:0;right:0;bottom:0;padding:12px;background:linear-gradient(transparent,rgba(0,0,0,.75))}',
-      '.tw-reel-info b{display:block;font-size:13px;line-height:1.3;margin-bottom:4px}.tw-reel-info s{opacity:.7;font-size:12px;margin-left:6px}',
-      '.tw-reel-info .tw-btn{width:100%;margin-top:8px;padding:9px;font-size:13px}',
+      '.tw-reels{max-width:1440px;margin:32px auto;padding:0 16px;color:inherit}',
+      '.tw-reels .tw-strip{gap:20px;padding-bottom:10px}',
+      '.tw-reel{width:300px;display:flex;flex-direction:column}@media(max-width:767px){.tw-reel{width:72vw}}',
+      '.tw-reel-vid{position:relative;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#111}',
+      '.tw-reel-vid video{width:100%;height:100%;object-fit:cover;display:block}',
+      '.tw-reel-ctl{position:absolute;bottom:14px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}',
+      '.tw-reel-ctl.l{left:14px}.tw-reel-ctl.r{right:14px}.tw-reel-ctl svg{width:18px;height:18px}',
+      '.tw-reel-meta{padding:14px 2px 0;display:flex;flex-direction:column;flex:1}',
+      '.tw-reel-prod{display:flex;gap:10px;align-items:flex-start;text-decoration:none;color:inherit}',
+      '.tw-reel-prod img{width:38px;height:48px;object-fit:cover;border-radius:4px;flex:none;background:#f2f2f2}',
+      '.tw-reel-name{font-size:16px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+      '.tw-reel-price{font-size:22px;font-weight:700;margin:12px 0 8px;color:#111}',
+      '.tw-reel-inst,.tw-reel-tr{font-size:16px;line-height:1.4}.tw-reel-tr{margin-top:4px}',
+      '.tw-reel-buy{display:block;text-align:center;margin-top:auto;padding:14px;border-radius:10px;font-weight:700;font-size:16px;text-decoration:none;margin-top:14px}',
+      '.tw-reel-buy:hover{opacity:.9}',
+      '.tw-reel-full{position:relative;max-height:88vh;aspect-ratio:9/16;margin:0 auto}.tw-reel-full video{width:100%;height:100%;object-fit:contain;background:#000;border-radius:12px}',
       /* 360 */
       '.tw-360{position:relative;user-select:none;cursor:grab;touch-action:pan-y}.tw-360 img{width:100%;height:auto;display:block;pointer-events:none}',
       '.tw-360-hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px}',
@@ -1144,14 +1159,42 @@
     var load = PREVIEW || !ids ? Promise.resolve({}) : getJSON('/api/products?ids=' + encodeURIComponent(ids)).catch(function () { return {}; });
     load.then(function (products) {
       var strip = el('div', { 'class': 'tw-strip' });
+      var ICON_MUTED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m23 9-6 6M17 9l6 6"/></svg>';
+      var ICON_SOUND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+      var ICON_FULL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+      function fmt(n) { return '$ ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
       items.forEach(function (it) {
-        var p = products[it.productId] || (PREVIEW ? { name: 'Producto ' + (it.productId || ''), price: '$ 24.990', url: '#' } : null);
+        var p = products[it.productId] || (PREVIEW ? { name: 'Producto de ejemplo', price: '$ 24.990', priceValue: 24990, url: '#', image: '' } : null);
         var card = el('div', { 'class': 'tw-reel' });
-        card.innerHTML = '<video src="' + esc(it.video) + '" muted loop playsinline preload="metadata"></video>' + (p ? '<div class="tw-reel-info"><b>' + esc(p.name) + '</b>' + esc(p.price || '') + (p.compare ? '<s>' + esc(p.compare) + '</s>' : '') + '</div>' : '');
-        if (p && safeUrl(p.url)) {
-          var a = el('a', { 'class': 'tw-btn', href: p.url, text: 'Comprar' });
-          a.addEventListener('click', function () { emit('reel_click', { product: it.productId }); });
-          $('.tw-reel-info', card).appendChild(a);
+        var vbox = el('div', { 'class': 'tw-reel-vid', html: '<video src="' + esc(it.video) + '" muted loop playsinline preload="metadata"></video>' });
+        var video = $('video', vbox);
+        var snd = el('button', { 'class': 'tw-reel-ctl r', type: 'button', 'aria-label': 'Activar sonido', html: ICON_MUTED });
+        snd.onclick = function () {
+          var on = video.muted;
+          $$('.tw-reels video').forEach(function (v) { v.muted = true; });
+          $$('.tw-reels .tw-reel-ctl.r').forEach(function (b) { b.innerHTML = ICON_MUTED; });
+          video.muted = !on; snd.innerHTML = on ? ICON_SOUND : ICON_MUTED;
+          if (on) { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); }
+        };
+        var full = el('button', { 'class': 'tw-reel-ctl l', type: 'button', 'aria-label': 'Ver en grande', html: ICON_FULL });
+        full.onclick = function () {
+          var big = el('div', { 'class': 'tw-reel-full', html: '<video src="' + esc(it.video) + '" controls autoplay playsinline loop></video>' });
+          if (p && safeUrl(p.url)) big.appendChild(el('a', { 'class': 'tw-reel-buy', href: p.url, text: C.reels.buttonText, style: 'background:' + C.reels.buttonBg + ';color:' + C.reels.buttonColor }));
+          openModal(big, { cls: 'media' });
+        };
+        vbox.appendChild(full); vbox.appendChild(snd);
+        card.appendChild(vbox);
+        if (p) {
+          var cfgR = C.reels, url = safeUrl(p.url) || '#';
+          var meta = el('div', { 'class': 'tw-reel-meta' });
+          meta.innerHTML = '<a class="tw-reel-prod" href="' + esc(url) + '">' + (cfgR.showThumb && safeUrl(p.image) ? '<img src="' + esc(p.image) + '" alt="" loading="lazy">' : '') + '<span class="tw-reel-name">' + esc(p.name) + '</span></a>' +
+            '<div class="tw-reel-price">' + (p.priceValue ? fmt(p.priceValue) : esc(p.price || '')) + '</div>' +
+            (cfgR.installmentsText ? '<div class="tw-reel-inst" style="color:' + esc(cfgR.installmentsColor) + '">' + esc(cfgR.installmentsText) + '</div>' : '') +
+            (Number(cfgR.transferDiscount) > 0 && p.priceValue ? '<div class="tw-reel-tr" style="color:' + esc(cfgR.transferColor) + '">' + fmt(p.priceValue * (1 - Number(cfgR.transferDiscount) / 100)) + ' ' + esc(cfgR.transferText) + '</div>' : '');
+          var buy = el('a', { 'class': 'tw-reel-buy', href: url, text: cfgR.buttonText, style: 'background:' + cfgR.buttonBg + ';color:' + cfgR.buttonColor });
+          buy.addEventListener('click', function () { emit('reel_click', { product: it.productId }); });
+          meta.appendChild(buy);
+          card.appendChild(meta);
         }
         strip.appendChild(card);
       });
