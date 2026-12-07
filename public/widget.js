@@ -494,6 +494,12 @@
       '.tw-reel-buy{display:block;text-align:center;margin-top:auto;padding:14px;border-radius:10px;font-weight:700;font-size:16px;text-decoration:none;margin-top:14px}',
       '.tw-reel-buy:hover{opacity:.9}',
       '.tw-reel-full{position:relative;max-height:88vh;aspect-ratio:9/16;margin:0 auto}.tw-reel-full video{width:100%;height:100%;object-fit:contain;background:#000;border-radius:12px}',
+      '.tw-ov-reel{background:rgba(0,0,0,.85)}',
+      '.tw-modal.reel{background:transparent;box-shadow:none;padding:0;width:auto;max-width:none;max-height:none;overflow:visible;border-radius:0}',
+      '.tw-modal.reel .tw-reel-full{height:min(82vh,calc((100vw - 32px) * 16 / 9));max-height:none;width:auto}',
+      '.tw-modal.reel .tw-reel-buy{position:absolute;left:0;right:0;top:100%;margin-top:10px}',
+      '.tw-modal.reel .tw-x{top:-6px;right:-46px;color:#fff;opacity:.9;font-size:34px;text-shadow:0 1px 4px rgba(0,0,0,.5)}',
+      '@media (max-width:640px){.tw-modal.reel .tw-x{top:8px;right:8px;z-index:2;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.45);font-size:26px;padding:0}}',
       /* 360 */
       '.tw-360{position:relative;user-select:none;cursor:grab;touch-action:pan-y}.tw-360 img{width:100%;height:auto;display:block;pointer-events:none}',
       '.tw-360-hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px}',
@@ -530,7 +536,7 @@
   function openModal(content, opts) {
     opts = opts || {};
     var modal = el('div', { 'class': 'tw-modal' + (opts.cls ? ' ' + opts.cls : ''), role: 'dialog', 'aria-modal': 'true' });
-    var ov = root(el('div', { 'class': 'tw-ov' }, [modal]));
+    var ov = root(el('div', { 'class': 'tw-ov' + (opts.ovCls ? ' ' + opts.ovCls : '') }, [modal]));
     var closed = false;
     function close() {
       if (closed) return; closed = true;
@@ -1224,7 +1230,7 @@
         full.onclick = function () {
           var big = el('div', { 'class': 'tw-reel-full', html: '<video src="' + esc(it.video) + '" controls autoplay playsinline loop></video>' });
           if (p && safeUrl(p.url)) big.appendChild(el('a', { 'class': 'tw-reel-buy', href: p.url, text: C.reels.buttonText, style: 'background:' + C.reels.buttonBg + ';color:' + C.reels.buttonColor }));
-          openModal(big, { cls: 'media' });
+          openModal(big, { cls: 'reel', ovCls: 'tw-ov-reel' });
         };
         vbox.appendChild(full); vbox.appendChild(snd);
         card.appendChild(vbox);
