@@ -136,7 +136,7 @@ app.post('/webhooks/:kind', express.raw({ type: '*/*', limit: '1mb' }), asyncH(a
 }));
 
 const smallJson = express.json({ limit: '200kb' });
-app.use((req, res, next) => (/\/reviews\/import$/.test(req.path) ? next() : smallJson(req, res, next)));
+app.use((req, res, next) => (/\/reviews\/import$|\/media\/upload$/.test(req.path) ? next() : smallJson(req, res, next)));
 app.use(express.text({ type: 'text/plain', limit: '200kb' }));
 
 /* ------------------------------------------------------------------ */
@@ -360,6 +360,17 @@ app.post('/admin/logout', (req, res) => {
   res.set('Set-Cookie', 'nb_session=; Path=/; Max-Age=0');
   res.redirect('/admin/login');
 });
+
+app.post('/admin/api/stores/:id/media/upload', requireAdmin, express.raw({ type: () => true, limit: '150mb' }), asyncH(async (req, res) => {
+  const s = await getStore(req.params.id, true);
+  if (!s) return res.status(404).json({ error: 'Tienda no encontrada' });
+  const type = String(req.get('content-type') || '').split(';')[0].trim();
+  if (!MEDIA_TYPES[type]) return res.status(400).json({ error: 'Solo videos (mp4, webm, mov) o imágenes' });
+  if (!req.body || !req.body.length) return res.status(400).json({ error: 'Archivo vacío' });
+  const name = mediaName(s.id, type);
+  fs.writeFileSync(path.join(MEDIA_DIR, name), req.body);
+  res.json({ url: `${baseUrl(req)}/media/${name}`, size: req.body.length });
+}));
 
 app.get('/admin', requireAdmin, (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
 app.get('/admin/preview', requireAdmin, (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'preview.html')));
@@ -649,6 +660,33 @@ admin.get('/stores/:id/messages', asyncH(async (req, res) => {
 }));
 
 app.use('/admin/api', admin);
+
+/* ------------------------------------------------------------------ */
+/* Archivos multimedia (videos e imágenes de los widgets)              */
+/* ------------------------------------------------------------------ */
+const MEDIA_DIR = process.env.MEDIA_DIR || (fs.existsSync('/data') ? '/data/media' : path.join(__dirname, '..', 'media'));
+fs.mkdirSync(MEDIA_DIR, { recursive: true });
+const MEDIA_TYPES = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' };
+const MAX_MEDIA = 150 * 1024 * 1024;
+app.use('/media', (req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next(); }, express.static(MEDIA_DIR, { maxAge: '30d', immutable: true, index: false }));
+
+function mediaName(storeId, type) { return `${storeId}-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}${MEDIA_TYPES[type]}`; }
+
+admin.post('/stores/:id/media/import', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const url = String(req.body.url || '');
+  if (!/^https:\/\//.test(url)) return res.status(400).json({ error: 'El link tiene que empezar con https://' });
+  const r = await fetch(url);
+  if (!r.ok) return res.status(400).json({ error: `No pude descargar el archivo (${r.status})` });
+  const type = String(r.headers.get('content-type') || '').split(';')[0].trim() || (/\.mp4(\?|$)/i.test(url) ? 'video/mp4' : '');
+  if (!MEDIA_TYPES[type]) return res.status(400).json({ error: 'Solo videos (mp4, webm, mov) o imágenes' });
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > MAX_MEDIA) return res.status(400).json({ error: 'El archivo pesa más de 150 MB' });
+  const name = mediaName(s.id, type);
+  fs.writeFileSync(path.join(MEDIA_DIR, name), buf);
+  res.json({ url: `${baseUrl(req)}/media/${name}`, size: buf.length });
+}));
+
 app.use('/static', express.static(PUBLIC_DIR, { maxAge: '1h', index: false }));
 
 app.use((err, req, res, next) => {

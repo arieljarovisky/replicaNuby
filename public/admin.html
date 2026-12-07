@@ -274,8 +274,8 @@
       sections: [{ t: 'Visor 360°', fields: [{ k: 'buttonText', l: 'Texto del botón', t: 'text', full: 1 }, { k: 'items', t: 'rows', full: 1, add: { match: 'keyword', value: '', urls: '' }, cols: matchCols.concat([{ k: 'urls', l: 'Fotos en orden (una por línea)', t: 'textarea', w: '2fr' }]) }] }] },
     { key: 'reels', icon: '🎬', title: 'Carrusel de reels', group: 'Inicio de la tienda', page: 'home',
       desc: 'Videos verticales en el inicio con el producto, el precio y "Comprar".',
-      sections: [{ t: 'Reels', fields: [{ k: 'title', l: 'Título', t: 'text', full: 1 }, { k: 'position', l: 'Dónde', t: 'select', o: [['beforeFooter', 'Antes del pie de página'], ['top', 'Arriba de todo']] }, { k: 'anchor', l: 'O después de (avanzado)', t: 'text', ph: '.section-featured' },
-        { k: 'items', t: 'rows', full: 1, add: { productId: '', video: '' }, cols: [{ k: 'productId', l: 'ID del producto', t: 'text', w: '.8fr' }, { k: 'video', l: 'Link del video (mp4)', t: 'text', w: '2fr' }] }] }] },
+      sections: [{ t: 'Reels', fields: [{ k: 'title', l: 'Título', t: 'text', full: 1 }, { k: 'position', l: 'Dónde', t: 'select', o: [['beforeFooter', 'Antes del pie de página'], ['top', 'Arriba de todo'], ['before', 'Antes de una sección (avanzado)'], ['after', 'Después de una sección (avanzado)']] }, { k: 'anchor', l: 'Sección (avanzado)', t: 'text', ph: '.js-home-featured' },
+        { k: 'items', t: 'rows', full: 1, add: { productId: '', video: '' }, cols: [{ k: 'productId', l: 'Producto', t: 'product', w: '1.2fr' }, { k: 'video', l: 'Video (mp4)', t: 'media', w: '1.6fr' }] }] }] },
     { key: 'whatsapp', icon: '💬', title: 'Botón de WhatsApp', group: 'Inicio de la tienda', page: 'product',
       desc: 'Botón flotante con un mensaje que ya incluye el producto que está mirando.',
       sections: [{ t: 'Botón', fields: [{ k: 'phone', l: 'Número', t: 'text', ph: '5491123456789', help: 'Con código de país, sin + ni espacios' }, { k: 'position', l: 'Posición', t: 'select', o: POS }, { k: 'tooltip', l: 'Globo de texto', t: 'text', full: 1 }, { k: 'message', l: 'Mensaje general', t: 'text', full: 1 }, { k: 'productMessage', l: 'Mensaje en un producto', t: 'text', full: 1 }] }] }
@@ -373,6 +373,26 @@
         if (c.t === 'select') inp = h('select', { onchange: function (e) { onv(e.target.value); } }, c.o.map(function (o) { return h('option', { value: o[0], selected: o[0] === v ? 'selected' : null, text: o[1] }); }));
         else if (c.t === 'color') inp = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(v || '') ? v : '#000000', oninput: function (e) { onv(e.target.value); } });
         else if (c.t === 'textarea') inp = h('textarea', { value: Array.isArray(v) ? v.join('\n') : (v || ''), style: 'min-height:60px', oninput: function (e) { onv(e.target.value); } });
+        else if (c.t === 'product') {
+          var cur = (state.products || []).filter(function (p) { return String(p.id) === String(v); })[0];
+          inp = h('input', { list: 'nbprods-all', value: cur ? cur.name : (v || ''), placeholder: 'Buscá el producto…', onchange: function (e) {
+            var p = (state.products || []).filter(function (x) { return x.name === e.target.value; })[0];
+            if (p) onv(String(p.id)); else if (/^\d+$/.test(e.target.value)) onv(e.target.value); else toast('Elegí un producto de la lista');
+          } });
+        }
+        else if (c.t === 'media') {
+          var tin = h('input', { type: 'text', value: v || '', placeholder: 'https://… o subí un archivo', oninput: function (e) { onv(e.target.value); } });
+          var fin = h('input', { type: 'file', accept: 'video/*,image/*', style: 'display:none', onchange: function (e) {
+            var f = e.target.files[0]; if (!f) return;
+            up.textContent = 'Subiendo…'; up.style.pointerEvents = 'none';
+            fetch('/admin/api/stores/' + state.store.id + '/media/upload', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f, credentials: 'same-origin' })
+              .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Error'); return j; }); })
+              .then(function (j) { tin.value = j.url; onv(j.url); toast('Archivo subido'); }, function (x) { toast(x.message); })
+              .then(function () { up.textContent = 'Subir'; up.style.pointerEvents = ''; });
+          } });
+          var up = h('label', { 'class': 'btn ghost small', style: 'cursor:pointer;flex:none', text: 'Subir' }, [fin]);
+          inp = h('div', { style: 'display:flex;gap:6px' }, [tin, up]);
+        }
         else inp = h('input', { type: c.t === 'number' ? 'number' : 'text', value: v == null ? '' : v, placeholder: c.ph || null, oninput: function (e) { onv(c.t === 'number' ? Number(e.target.value || 0) : e.target.value); } });
         cell.appendChild(inp); r.appendChild(cell);
       });
@@ -461,8 +481,18 @@
     });
   };
 
+  function ensureProducts(cb) {
+    if (state.products) return cb();
+    api('/stores/' + state.store.id + '/products').then(function (p) {
+      state.products = p;
+      var dl = document.getElementById('nbprods-all') || document.body.appendChild(h('datalist', { id: 'nbprods-all' }));
+      dl.innerHTML = ''; p.forEach(function (x) { dl.appendChild(h('option', { value: x.name })); });
+      cb();
+    }).catch(cb);
+  }
   function editor(w) {
     if (!state.store) return noStore();
+    if (w.key === 'reels' && !state.products) return ensureProducts(function () { editor(w); });
     var obj = state.draft[w.key] = state.draft[w.key] || {};
     view.innerHTML = '';
     var left = h('div');

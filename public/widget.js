@@ -1157,7 +1157,8 @@
       });
       var wrap = el('section', { 'class': 'tw-reels tw-root' }, [cfg.title ? el('h4', { text: cfg.title }) : null, strip]);
       var anchor = cfg.anchor ? $(cfg.anchor) : null;
-      if (anchor) insertAfter(wrap, anchor);
+      if (anchor && cfg.position === 'before') insertBefore(wrap, anchor);
+      else if (anchor) insertAfter(wrap, anchor);
       else if (cfg.position === 'top') { var main = $('main') || document.body; main.insertBefore(wrap, main.firstChild); }
       else { var footer = $('footer'); if (footer) insertBefore(wrap, footer); else document.body.appendChild(wrap); }
       if ('IntersectionObserver' in window) {
