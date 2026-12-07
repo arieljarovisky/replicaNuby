@@ -684,10 +684,23 @@
       '<details style="margin-top:16px"><summary class="muted" style="cursor:pointer">Datos técnicos para el portal de Partners</summary><p class="muted">URL de redirección:</p><div class="code">' + esc(base + '/oauth/callback') + '</div>' +
       '<p class="muted">Webhooks de privacidad:</p><div class="code">' + esc(base) + '/webhooks/store-redact<br>' + esc(base) + '/webhooks/customers-redact<br>' + esc(base) + '/webhooks/customers-data-request</div></details>' +
       '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Usar solo los widgets, sin conectar la app</summary><div class="row" style="margin-top:12px"><input id="mid" placeholder="ID de tienda (número)" style="max-width:200px"><input id="mname" placeholder="Nombre" style="max-width:220px"><button class="btn ghost" id="madd">Agregar</button></div></details></div>' +
-      (s ? '<div class="card"><h2>2 · Pegar el script en tu tema</h2><p>En Tiendanube: <b>Diseño → Edición de código avanzado</b>, abrí <code>layout.tpl</code> y pegá esto justo antes de <code>&lt;/body&gt;</code>. Después desinstalá Nuby para que no aparezcan los widgets repetidos.</p><div class="code">' + esc(snippet) + '<button id="copysnip">Copiar</button></div></div>' : '');
+      (s ? '<div class="card"><h2>2 · Activar los widgets en tu tienda</h2><p>Se cargan automáticamente en tu tienda, sin tocar el código del tema. Después desinstalá Nuby para que no aparezcan los widgets repetidos.</p>' +
+        '<div class="row" id="scriptBox"><span class="muted">Revisando…</span></div>' +
+        '<details style="margin-top:14px"><summary class="muted" style="cursor:pointer">Alternativa: pegar el script a mano en el tema</summary><p class="muted">Solo si editás el código del tema (en los temas nuevos se hace con la CLI de Tiendanube). Va en <code>layout.tpl</code>, antes de <code>&lt;/body&gt;</code>:</p><div class="code">' + esc(snippet) + '<button id="copysnip">Copiar</button></div></details></div>' : '');
     var mb = document.getElementById('madd');
     if (mb) mb.onclick = function () { api('/stores', { method: 'POST', body: { id: document.getElementById('mid').value, name: document.getElementById('mname').value } }).then(function (r) { toast('Tienda agregada'); return loadStores(r.id); }, function (e) { toast(e.message); }); };
     var cs = document.getElementById('copysnip'); if (cs) cs.onclick = function () { copy(snippet); };
+    var sb = document.getElementById('scriptBox');
+    if (sb) api('/stores/' + s.id + '/script').then(function (r) {
+      if (!r.connected) { sb.innerHTML = '<span class="tag warn">Conectá la tienda primero</span>'; return; }
+      if (r.installed) { sb.innerHTML = '<span class="tag ok">✓ Activo en tu tienda</span><span class="muted">Los widgets se cargan apenas el visitante interactúa con la página.</span>'; return; }
+      if (!r.scriptId) { sb.innerHTML = '<span class="tag warn">Falta un paso técnico</span><span class="muted">Hay que crear el script en el portal de Partners y cargar TN_SCRIPT_ID.</span>'; return; }
+      sb.innerHTML = '';
+      sb.appendChild(h('button', { 'class': 'btn', type: 'button', text: 'Activar en mi tienda', onclick: function (e) {
+        e.target.disabled = true;
+        api('/stores/' + s.id + '/script', { method: 'POST', body: {} }).then(function () { toast('¡Listo! Los widgets ya están en tu tienda'); views.setup(); }, function (x) { toast(x.message); e.target.disabled = false; });
+      } }));
+    }).catch(function (e) { sb.innerHTML = '<span class="tag bad">' + esc(e.message) + '</span>'; });
   };
 
   /* ---------- navegación ---------- */

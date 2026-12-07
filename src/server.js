@@ -169,6 +169,10 @@ app.get('/oauth/callback', asyncH(async (req, res) => {
   );
   storeCache.delete(String(storeId));
   await tn.registerWebhooks({ id: storeId, access_token: accessToken }, baseUrl(req));
+  if (process.env.TN_SCRIPT_ID) {
+    try { await tn.post({ id: storeId, access_token: accessToken }, '/scripts', { script_id: Number(process.env.TN_SCRIPT_ID), query_params: '{}' }); }
+    catch (e) { console.warn('script', e.message); }
+  }
   res.set('Set-Cookie', 'nb_state=; Path=/; Max-Age=0');
   res.redirect(`/admin#/store/${storeId}`);
 }));
@@ -506,6 +510,28 @@ admin.post('/stores/:id/test-whatsapp', asyncH(async (req, res) => {
   try {
     await msg.sendWhatsAppTemplate(s.id, to, which, { name: 'Prueba', url: s.domain ? `https://${s.domain}` : 'https://example.com', product: 'Producto de prueba', variant: 'M', total: '10.000', store: s.name }, 'test');
     res.json({ ok: true, to });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+}));
+
+// Asocia el script de la app (creado en el portal de Partners) a la tienda: los widgets cargan sin tocar el tema
+admin.get('/stores/:id/script', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.json({ connected: false, installed: false, scriptId: process.env.TN_SCRIPT_ID || null });
+  let list = [];
+  try { const r = await tn.get(s, '/scripts?per_page=50'); list = (r && (r.result || r)) || []; } catch (e) { return res.json({ connected: true, installed: false, error: e.message, scriptId: process.env.TN_SCRIPT_ID || null }); }
+  const sid = String(process.env.TN_SCRIPT_ID || '');
+  const found = Array.isArray(list) ? list.find((x) => sid && String(x.script_id || (x.script && x.script.id) || x.id) === sid) : null;
+  res.json({ connected: true, installed: !!found, scriptId: sid || null, scripts: Array.isArray(list) ? list.length : 0 });
+}));
+
+admin.post('/stores/:id/script', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.status(400).json({ error: 'Conectá la tienda primero' });
+  const sid = Number(process.env.TN_SCRIPT_ID || req.body.scriptId);
+  if (!sid) return res.status(400).json({ error: 'Falta TN_SCRIPT_ID (el ID del script creado en el portal de Partners)' });
+  try {
+    const r = await tn.post(s, '/scripts', { script_id: sid, query_params: '{}' });
+    res.json({ ok: true, script: r });
   } catch (e) { res.status(400).json({ error: e.message }); }
 }));
 
