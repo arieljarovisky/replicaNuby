@@ -276,6 +276,12 @@
       desc: 'Videos verticales en el inicio con el producto, el precio y "Comprar".',
       sections: [{ t: 'Reels', fields: [{ k: 'title', l: 'Título', t: 'text', full: 1 }, { k: 'position', l: 'Dónde', t: 'select', o: [['beforeFooter', 'Antes del pie de página'], ['top', 'Arriba de todo'], ['before', 'Antes de una sección (avanzado)'], ['after', 'Después de una sección (avanzado)']] }, { k: 'anchor', l: 'Sección (avanzado)', t: 'text', ph: '.js-home-featured' },
         { k: 'items', t: 'rows', full: 1, add: { productId: '', video: '' }, cols: [{ k: 'productId', l: 'Producto', t: 'product', w: '1.2fr' }, { k: 'video', l: 'Video (mp4)', t: 'media', w: '1.6fr' }] }] },
+        { t: 'Tamaño y movimiento', fields: [
+          { k: 'cardWidth', l: 'Ancho de cada video en computadora (px)', t: 'number', help: 'Entre 120 y 600. Recomendado: 200 a 260' },
+          { k: 'mobileWidth', l: 'Ancho en celular (% de la pantalla)', t: 'number', help: 'Entre 30 y 95. Ej. 60' },
+          { k: 'arrows', l: 'Mostrar flechas para pasar los videos', t: 'bool', full: 1 },
+          { k: 'autoplay', l: 'Pasar los videos solo (automático)', t: 'bool', full: 1 },
+          { k: 'autoplaySeconds', l: 'Cada cuántos segundos pasa', t: 'number', when: ['autoplay', true], help: 'Se frena mientras el cliente lo toca o pasa el mouse' }] },
         { t: 'Debajo de cada video', fields: [
           { k: 'showThumb', l: 'Mostrar la foto del producto', t: 'bool', full: 1 },
           { k: 'installmentsText', l: 'Texto de cuotas', t: 'text', help: 'Vacío = no mostrar' }, { k: 'installmentsColor', l: 'Color', t: 'color' },
