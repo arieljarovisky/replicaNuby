@@ -103,7 +103,7 @@
     view360: { enabled: false, buttonText: '🔄 Ver en 360°', items: [] },  // {match, value, urls}
     reels: {
       enabled: false, title: '', position: 'beforeFooter', anchor: '', items: [], // {productId, video}
-      cardWidth: 240, mobileWidth: 60, arrows: true, autoplay: false, autoplaySeconds: 4,
+      cardWidth: 240, mobileWidth: 60, arrows: true, autoplay: false, autoplaySeconds: 4, loop: true,
       buttonText: 'Comprar', buttonBg: '#4f95cf', buttonColor: '#ffffff', showThumb: true,
       installmentsText: 'Hasta 6 cuotas sin interés', installmentsColor: '#3d8bd1',
       transferDiscount: 15, transferText: 'con transferencia', transferColor: '#e53935'
@@ -1168,7 +1168,7 @@
       var ICON_SOUND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
       var ICON_FULL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
       function fmt(n) { return '$ ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-      items.forEach(function (it) {
+      function buildCard(it) {
         var p = products[it.productId] || (PREVIEW ? { name: 'Producto de ejemplo', price: '$ 24.990', priceValue: 24990, url: '#', image: '' } : null);
         var card = el('div', { 'class': 'tw-reel' });
         var vbox = el('div', { 'class': 'tw-reel-vid', html: '<video src="' + esc(it.video) + '" muted loop playsinline preload="metadata"></video>' });
@@ -1201,8 +1201,11 @@
           meta.appendChild(buy);
           card.appendChild(meta);
         }
-        strip.appendChild(card);
-      });
+        return card;
+      }
+      // Scroll infinito: tres copias de los videos; al acercarse a un borde se salta en silencio a la copia del medio
+      var loop = cfg.loop !== false && items.length > 1;
+      for (var cpy = 0; cpy < (loop ? 3 : 1); cpy++) items.forEach(function (it) { strip.appendChild(buildCard(it)); });
       var box = el('div', { 'class': 'tw-reels-box' }, [strip]);
       var wrap = el('section', { 'class': 'tw-reels tw-root' }, [cfg.title ? el('h4', { text: cfg.title }) : null, box]);
       var cw = Math.min(600, Math.max(120, Number(cfg.cardWidth) || 240));
@@ -1213,7 +1216,8 @@
       function step() { return cardW() + (parseFloat(getComputedStyle(strip).columnGap) || 20); }
       function atEnd() { return strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4; }
       function go(dir) {
-        if (dir > 0 && atEnd()) strip.scrollTo({ left: 0 });
+        if (loop) strip.scrollBy({ left: dir * step() });
+        else if (dir > 0 && atEnd()) strip.scrollTo({ left: 0 });
         else if (dir < 0 && strip.scrollLeft <= 4) strip.scrollTo({ left: strip.scrollWidth });
         else strip.scrollBy({ left: dir * step() });
       }
@@ -1225,13 +1229,28 @@
         box.appendChild(prev); box.appendChild(next);
         var sync = function () {
           var fits = strip.scrollWidth <= strip.clientWidth + 4;
-          prev.disabled = fits || (!cfg.autoplay && strip.scrollLeft <= 4);
-          next.disabled = fits || (!cfg.autoplay && atEnd());
+          prev.disabled = fits || (!loop && !cfg.autoplay && strip.scrollLeft <= 4);
+          next.disabled = fits || (!loop && !cfg.autoplay && atEnd());
           wrap.style.setProperty('--tw-reel-h', (cardW() * 16 / 9 / 2) + 'px');
         };
         strip.addEventListener('scroll', sync, { passive: true });
         window.addEventListener('resize', sync);
         setTimeout(sync, 0);
+      }
+      if (loop) {
+        var setW = function () { return strip.scrollWidth / 3; };
+        var jump = function (x) { strip.style.scrollBehavior = 'auto'; strip.style.scrollSnapType = 'none'; strip.scrollLeft = x; requestAnimationFrame(function () { strip.style.scrollBehavior = ''; strip.style.scrollSnapType = ''; }); };
+        var fixT;
+        strip.addEventListener('scroll', function () {
+          clearTimeout(fixT);
+          fixT = setTimeout(function () {
+            var w = setW(); if (!w) return;
+            if (strip.scrollLeft < w * 0.5) jump(strip.scrollLeft + w);
+            else if (strip.scrollLeft > w * 1.5) jump(strip.scrollLeft - w);
+          }, 120);
+        }, { passive: true });
+        var toMiddle = function () { jump(setW()); };
+        setTimeout(toMiddle, 50); window.addEventListener('load', toMiddle); window.addEventListener('resize', debounce(toMiddle, 250));
       }
       var timer = null, paused = false;
       function restart() {
