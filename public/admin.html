@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NubeBoost · Panel</title>
+<style>
+  :root{
+    --bg:#f4f3ef;--card:#fff;--line:#e6e3dc;--ink:#1c1b19;--muted:#6b6860;--soft:#f9f8f5;
+    --accent:#d7ff5a;--blue:#2f5bea;--green:#15803d;--orange:#c2410c;--red:#b91c1c;
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px}
+  a{color:var(--blue)}
+  .app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+  aside{background:var(--ink);color:#e9e7e1;padding:20px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;padding:4px 10px 18px}
+  .logo i{width:28px;height:28px;border-radius:8px;background:var(--accent);display:grid;place-items:center;color:var(--ink);font-style:normal}
+  aside select{margin:0 6px 14px;padding:9px 10px;border-radius:10px;border:1px solid #3a3935;background:#2a2926;color:#fff;font:inherit}
+  nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:#c9c6bd;text-decoration:none;font-weight:500}
+  nav a:hover{background:#2a2926;color:#fff}
+  nav a.on{background:#33322e;color:#fff}
+  nav a.on::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:-2px}
+  aside form{margin-top:auto}
+  aside form button{background:none;border:0;color:#8f8c84;font:inherit;cursor:pointer;padding:10px 12px}
+  main{padding:28px 36px 60px;max-width:1180px;width:100%}
+  h1{font-size:24px;margin:0 0 4px;letter-spacing:-.01em}
+  .sub{color:var(--muted);margin:0 0 24px}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .sp{flex:1}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:16px}
+  .card h2{font-size:15px;margin:0 0 14px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+  .kpi b{display:block;font-size:26px;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
+  .kpi span{color:var(--muted);font-size:13px}
+  .kpi small{display:block;color:var(--muted);margin-top:4px;font-size:12px}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+  .btn.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+  .btn:disabled{opacity:.5;cursor:default}
+  input,select,textarea{font:inherit;padding:9px 11px;border:1px solid #d9d5cc;border-radius:9px;background:#fff;color:var(--ink);width:100%}
+  textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;min-height:120px}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-offset:0;border-color:transparent}
+  input[type=color]{padding:2px;height:38px;width:64px}
+  input[type=date]{width:auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .tbl{overflow-x:auto}
+  .tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--soft);border:1px solid var(--line)}
+  .tag.ok{background:#ecfdf3;border-color:#bbf7d0;color:var(--green)}
+  .tag.warn{background:#fff7ed;border-color:#fed7aa;color:var(--orange)}
+  .tag.bad{background:#fef2f2;border-color:#fecaca;color:var(--red)}
+  .tag.blue{background:#eef2ff;border-color:#c7d2fe;color:var(--blue)}
+  .muted{color:var(--muted)}
+  .empty{padding:28px;text-align:center;color:var(--muted)}
+  /* editor de widgets */
+  .ws{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}
+  .wlist{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:8px;position:sticky;top:20px}
+  .wlist button{display:flex;width:100%;align-items:center;gap:10px;padding:10px;border:0;background:none;border-radius:9px;font:inherit;cursor:pointer;text-align:left}
+  .wlist button.on{background:var(--soft);font-weight:600}
+  .dot{width:8px;height:8px;border-radius:50%;background:#d1cec6;flex:none}
+  .dot.on{background:#22c55e}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px}
+  .f{display:flex;flex-direction:column;gap:6px}
+  .f.full{grid-column:1/-1}
+  .f label{font-weight:600;font-size:13px}
+  .f .help{color:var(--muted);font-size:12px}
+  .switch{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600}
+  .switch input{display:none}
+  .switch i{width:40px;height:23px;border-radius:99px;background:#d1cec6;position:relative;transition:.15s;flex:none}
+  .switch i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:.15s}
+  .switch input:checked+i{background:var(--ink)}
+  .switch input:checked+i::after{left:20px}
+  .savebar{position:sticky;bottom:16px;display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:10px;font-weight:600;z-index:10;opacity:0;transition:.2s;pointer-events:none}
+  .toast.on{opacity:1}
+  .code{background:var(--ink);color:#e9e7e1;border-radius:10px;padding:14px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;word-break:break-all;position:relative}
+  .code button{position:absolute;top:8px;right:8px;background:#33322e;color:#fff;border:0;border-radius:7px;padding:5px 10px;cursor:pointer;font:inherit;font-size:12px}
+  .chart svg{width:100%;height:auto;display:block}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-bottom:8px}
+  .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .checks li{margin:6px 0}
+  @media(max-width:900px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.ws,.grid2,.fields{grid-template-columns:1fr}main{padding:20px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="logo"><i>N</i>NubeBoost</div>
+    <select id="storeSel" aria-label="Tienda"></select>
+    <nav id="nav">
+      <a href="#/dashboard" data-v="dashboard">Resumen</a>
+      <a href="#/widgets" data-v="widgets">Widgets y popups</a>
+      <a href="#/leads" data-v="leads">Leads</a>
+      <a href="#/restock" data-v="restock">Avisos de stock</a>
+      <a href="#/carts" data-v="carts">Carritos abandonados</a>
+      <a href="#/setup" data-v="setup">Instalación</a>
+    </nav>
+    <form method="post" action="/admin/logout"><button>Cerrar sesión</button></form>
+  </aside>
+  <main id="view"></main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var state = { stores: [], store: null, status: null, config: null, widget: 'countdown' };
+  var view = document.getElementById('view');
+
+  /* ---------- utilidades ---------- */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function api(path, opts) {
+    opts = opts || {};
+    return fetch('/admin/api' + path, {
+      method: opts.method || 'GET',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : {},
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      credentials: 'same-origin'
+    }).then(function (r) {
+      if (r.status === 401) { location.href = '/admin/login'; throw new Error('auth'); }
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Error'); return j; });
+    });
+  }
+  function toast(t) {
+    var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on');
+    clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove('on'); }, 2400);
+  }
+  var nf = new Intl.NumberFormat('es-AR');
+  function n(x) { return nf.format(x || 0); }
+  function money(x) { return '$' + nf.format(Math.round(x || 0)); }
+  function pct(x) { return (Math.round((x || 0) * 1000) / 10).toLocaleString('es-AR') + '%'; }
+  function dt(x) { return x ? new Date(x).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'; }
+  function today(off) { var d = new Date(Date.now() - (off || 0) * 86400000 - 3 * 3600000); return d.toISOString().slice(0, 10); }
+  function getPath(o, p) { return p.split('.').reduce(function (a, k) { return a == null ? undefined : a[k]; }, o); }
+  function setPath(o, p, v) {
+    var ks = p.split('.'), cur = o;
+    for (var i = 0; i < ks.length - 1; i++) { if (typeof cur[ks[i]] !== 'object' || cur[ks[i]] === null) cur[ks[i]] = {}; cur = cur[ks[i]]; }
+    cur[ks[ks.length - 1]] = v;
+  }
+  function copy(text) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Copiado'); }, function () { toast('No se pudo copiar'); }); }
+  window.__copy = copy;
+
+  /* ---------- esquema del editor ---------- */
+  var D = {
+    prizes: [
+      { label: '10% OFF', code: 'RULETA10', weight: 40, color: '#e63946' },
+      { label: 'Seguí intentando', code: '', weight: 20, color: '#adb5bd' },
+      { label: '15% OFF', code: 'RULETA15', weight: 20, color: '#1d3557' },
+      { label: 'Envío gratis', code: 'ENVIOGRATIS', weight: 15, color: '#2a9d8f' },
+      { label: 'Seguí intentando', code: '', weight: 3, color: '#ced4da' },
+      { label: '25% OFF', code: 'RULETA25', weight: 2, color: '#f4a261' }
+    ],
+    charts: {
+      remeras: { title: 'Remeras y buzos', columns: ['Talle', 'Pecho (cm)', 'Largo (cm)'], rows: [['S', '96', '68'], ['M', '102', '70'], ['L', '108', '72'], ['XL', '114', '74']], note: 'Medidas de la prenda en plano. Tolerancia ±2 cm.' }
+    },
+    keywords: [{ match: 'remera', chart: 'remeras' }, { match: 'buzo', chart: 'remeras' }]
+  };
+  var SCHEMA = [
+    { key: 'countdown', title: 'Barra de cuenta regresiva', desc: 'Barra fija arriba o abajo con un temporizador.', fields: [
+      { k: 'enabled', l: 'Activada', t: 'bool', d: true },
+      { k: 'mode', l: 'Tipo de temporizador', t: 'select', d: 'evergreen', o: [['evergreen', 'Por visitante (arranca cuando entra)'], ['fixed', 'Fecha fija (igual para todos)']] },
+      { k: 'endDate', l: 'Termina el (fecha fija)', t: 'datetime', d: '' },
+      { k: 'minutes', l: 'Duración por visitante (minutos)', t: 'number', d: 30 },
+      { k: 'text', l: 'Texto', t: 'text', d: '🔥 Envío gratis en compras superiores a $50.000 — termina en {timer}', full: 1, h: 'Escribí {timer} donde va el reloj.' },
+      { k: 'expiredText', l: 'Texto al terminar', t: 'text', d: '', h: 'Vacío = la barra desaparece.' },
+      { k: 'link', l: 'Link al hacer clic', t: 'text', d: '', h: 'Opcional. Ej: /promociones/' },
+      { k: 'position', l: 'Posición', t: 'select', d: 'top', o: [['top', 'Arriba'], ['bottom', 'Abajo']] },
+      { k: 'dismissible', l: 'Se puede cerrar', t: 'bool', d: true },
+      { k: 'background', l: 'Color de fondo', t: 'color', d: '#111111' },
+      { k: 'color', l: 'Color del texto', t: 'color', d: '#ffffff' }
+    ] },
+    { key: 'popup', title: 'Popup de email', desc: 'Captura emails con un cupón o una ruleta de premios.', fields: [
+      { k: 'enabled', l: 'Activado', t: 'bool', d: true },
+      { k: 'mode', l: 'Formato', t: 'select', d: 'wheel', o: [['wheel', 'Ruleta de premios'], ['coupon', 'Cupón directo']] },
+      { k: 'trigger', l: 'Cuándo aparece', t: 'select', d: 'delay', o: [['delay', 'Después de unos segundos'], ['exit', 'Al intentar salir (desktop)'], ['scroll', 'Al bajar en la página']] },
+      { k: 'delaySeconds', l: 'Segundos de espera', t: 'number', d: 8 },
+      { k: 'scrollPercent', l: '% de scroll', t: 'number', d: 50 },
+      { k: 'showEveryDays', l: 'Volver a mostrar cada (días)', t: 'number', d: 7 },
+      { k: 'title', l: 'Título', t: 'text', d: '¡Girá y ganá!' },
+      { k: 'buttonText', l: 'Texto del botón', t: 'text', d: 'Quiero mi descuento' },
+      { k: 'subtitle', l: 'Subtítulo', t: 'text', d: 'Dejanos tu email y probá suerte con un descuento.', full: 1 },
+      { k: 'couponCode', l: 'Código del cupón (formato cupón)', t: 'text', d: 'BIENVENIDA10' },
+      { k: 'couponText', l: 'Texto antes del código', t: 'text', d: 'Tu código de 10% OFF:' },
+      { k: 'askName', l: 'Pedir nombre', t: 'bool', d: false },
+      { k: 'privacyText', l: 'Texto legal', t: 'text', d: 'Te enviaremos novedades. Podés darte de baja cuando quieras.', full: 1 },
+      { k: 'prizes', l: 'Premios de la ruleta', t: 'json', d: D.prizes, full: 1, h: 'label = texto en la ruleta · code = cupón de Tiendanube (vacío = sin premio) · weight = probabilidad relativa · color.' },
+      { k: 'forwardWebhook', l: 'Reenviar leads a (opcional)', t: 'text', d: '', full: 1, h: 'URL https de Zapier, Make o tu email marketing. Los leads siempre quedan guardados acá.' }
+    ] },
+    { key: 'stickyCart', title: 'Barra fija de compra', desc: 'Aparece abajo cuando el cliente pasa el botón de compra.', fields: [
+      { k: 'enabled', l: 'Activada', t: 'bool', d: true },
+      { k: 'buttonText', l: 'Texto del botón', t: 'text', d: 'Agregar al carrito' },
+      { k: 'showOnMobile', l: 'Mostrar en celular', t: 'bool', d: true },
+      { k: 'showOnDesktop', l: 'Mostrar en computadora', t: 'bool', d: true }
+    ] },
+    { key: 'lowStock', title: 'Aviso de stock bajo', desc: 'Usa el stock real de cada variante.', fields: [
+      { k: 'enabled', l: 'Activado', t: 'bool', d: true },
+      { k: 'threshold', l: 'Mostrar cuando quedan', t: 'number', d: 5, h: 'unidades o menos' },
+      { k: 'text', l: 'Texto', t: 'text', d: '⚡ ¡Últimas {stock} unidades!', h: '{stock} = cantidad' },
+      { k: 'textOne', l: 'Texto cuando queda 1', t: 'text', d: '⚡ ¡Queda solo 1 unidad!' }
+    ] },
+    { key: 'restock', title: 'Avisame cuando vuelva', desc: 'Botón en variantes sin stock. Avisa por email o WhatsApp cuando se repone.', fields: [
+      { k: 'enabled', l: 'Activado', t: 'bool', d: true },
+      { k: 'channels', l: 'Pedir', t: 'select', d: 'both', o: [['both', 'Email y WhatsApp'], ['email', 'Solo email'], ['whatsapp', 'Solo WhatsApp']] },
+      { k: 'buttonText', l: 'Texto del botón', t: 'text', d: '🔔 Avisame cuando vuelva' },
+      { k: 'title', l: 'Título del formulario', t: 'text', d: 'Te avisamos cuando vuelva' },
+      { k: 'subtitle', l: 'Subtítulo', t: 'text', d: 'Dejanos tus datos y te escribimos apenas haya stock de {product}.', full: 1 },
+      { k: 'successText', l: 'Mensaje de confirmación', t: 'text', d: '¡Listo! Te vamos a avisar apenas vuelva.', full: 1 },
+      { k: 'emailSubject', l: 'Asunto del email', t: 'text', d: '¡{product} volvió a estar disponible!', h: 'Variables: {product} {variant} {url} {store}' },
+      { k: 'emailColor', l: 'Color del botón del email', t: 'color', d: '#111111' },
+      { k: 'emailBody', l: 'Texto del email', t: 'textarea', d: 'Hola! {product} {variant} ya tiene stock de nuevo. Como hay pocas unidades, te avisamos primero.', full: 1 },
+      { k: 'whatsappTemplate.name', l: 'Plantilla de WhatsApp', t: 'text', d: '', h: 'Nombre exacto de la plantilla aprobada en Meta' },
+      { k: 'whatsappTemplate.language', l: 'Idioma de la plantilla', t: 'text', d: 'es_AR' },
+      { k: 'whatsappTemplate.params', l: 'Variables de la plantilla, en orden', t: 'list', d: ['{product}', '{url}'], full: 1, h: 'Separadas por coma. Ej: {product}, {url} → {{1}} y {{2}} de la plantilla.' }
+    ] },
+    { key: 'sizeChart', title: 'Tabla de talles', desc: 'Link "Ver tabla de talles" en la ficha del producto.', fields: [
+      { k: 'enabled', l: 'Activada', t: 'bool', d: true },
+      { k: 'linkText', l: 'Texto del link', t: 'text', d: '📏 Ver tabla de talles' },
+      { k: 'defaultChart', l: 'Tabla por defecto', t: 'text', d: '', h: 'Nombre de una tabla. Vacío = solo donde coincida una palabra.' },
+      { k: 'byKeyword', l: 'Asignar por palabra en el nombre del producto', t: 'json', d: D.keywords, full: 1 },
+      { k: 'byProductId', l: 'Asignar por ID de producto', t: 'json', d: {}, full: 1, h: 'Ej: {"123456": "remeras"}' },
+      { k: 'charts', l: 'Tablas', t: 'json', d: D.charts, full: 1 }
+    ] },
+    { key: 'whatsapp', title: 'Botón de WhatsApp', desc: 'Botón flotante con mensaje prearmado.', fields: [
+      { k: 'enabled', l: 'Activado', t: 'bool', d: true },
+      { k: 'phone', l: 'Número', t: 'text', d: '', h: 'Con código de país, sin + ni espacios. Ej: 5491123456789' },
+      { k: 'position', l: 'Posición', t: 'select', d: 'right', o: [['right', 'Derecha'], ['left', 'Izquierda']] },
+      { k: 'tooltip', l: 'Globo de texto', t: 'text', d: '¿Necesitás ayuda?' },
+      { k: 'message', l: 'Mensaje general', t: 'text', d: '¡Hola! Tengo una consulta.', full: 1 },
+      { k: 'productMessage', l: 'Mensaje en un producto', t: 'text', d: '¡Hola! Quiero consultar por {product}: {url}', full: 1 }
+    ] },
+    { key: 'colors', title: 'Estilo general', desc: 'Colores y forma de botones y ventanas.', fields: [
+      { k: 'primary', l: 'Color principal', t: 'color', d: '#111111' },
+      { k: 'primaryText', l: 'Texto sobre el color principal', t: 'color', d: '#ffffff' },
+      { k: 'accent', l: 'Color de acento (stock, ruleta)', t: 'color', d: '#e63946' },
+      { k: 'radius', l: 'Redondeo de bordes', t: 'text', d: '12px' }
+    ] },
+    { key: 'selectors', title: 'Ajustes del tema (avanzado)', desc: 'Solo si un widget no aparece en tu tema.', fields: [
+      { k: 'addToCart', l: 'Botón de compra', t: 'text', d: '.js-addtocart:not(.js-addtocart-placeholder), [data-store^="product-buy-button"], form.js-product-form [type="submit"]', full: 1 },
+      { k: 'productForm', l: 'Formulario del producto', t: 'text', d: 'form.js-product-form, form[data-store^="product-form"]', full: 1 },
+      { k: 'productPrice', l: 'Precio', t: 'text', d: '.js-price-display, [data-store^="product-price"]', full: 1 },
+      { k: 'variantSelects', l: 'Selectores de variante', t: 'text', d: '.js-variation-option, select[name^="variation"]', full: 1 }
+    ] }
+  ];
+  var ABANDONED = [
+    { k: 'enabled', l: 'Enviar WhatsApp a carritos abandonados', t: 'bool', d: false },
+    { k: 'delayMinutes', l: 'Esperar antes de enviar (minutos)', t: 'number', d: 60 },
+    { k: 'maxAgeHours', l: 'No enviar a carritos de más de (horas)', t: 'number', d: 48 },
+    { k: 'template.name', l: 'Plantilla de WhatsApp', t: 'text', d: '', h: 'Nombre exacto de la plantilla aprobada en Meta' },
+    { k: 'template.language', l: 'Idioma de la plantilla', t: 'text', d: 'es_AR' },
+    { k: 'template.params', l: 'Variables de la plantilla, en orden', t: 'list', d: ['{name}', '{url}'], full: 1, h: 'Disponibles: {name} {product} {total} {url} {store}. Ej: {name}, {url} → {{1}} y {{2}}.' }
+  ];
+
+  /* ---------- formularios ---------- */
+  function fieldHTML(f, val, prefix) {
+    var id = 'f_' + (prefix + '_' + f.k).replace(/\W/g, '_');
+    var v = val === undefined ? f.d : val;
+    var help = f.h ? '<span class="help">' + esc(f.h) + '</span>' : '';
+    var cls = 'f' + (f.full ? ' full' : '');
+    var attr = ' id="' + id + '" data-k="' + esc(f.k) + '" data-t="' + f.t + '"';
+    if (f.t === 'bool') return '<div class="' + cls + '"><label class="switch"><input type="checkbox"' + attr + (v ? ' checked' : '') + '><i></i>' + esc(f.l) + '</label>' + help + '</div>';
+    var input;
+    if (f.t === 'select') input = '<select' + attr + '>' + f.o.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+    else if (f.t === 'json') input = '<textarea' + attr + ' spellcheck="false">' + esc(JSON.stringify(v, null, 2)) + '</textarea>';
+    else if (f.t === 'textarea') input = '<textarea' + attr + ' style="font-family:inherit;min-height:80px">' + esc(v) + '</textarea>';
+    else if (f.t === 'list') input = '<input' + attr + ' value="' + esc((v || []).join(', ')) + '">';
+    else if (f.t === 'datetime') {
+      var local = '';
+      if (v) { var d = new Date(v); if (!isNaN(d)) local = new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 16); }
+      input = '<input type="datetime-local"' + attr + ' value="' + local + '">';
+    }
+    else input = '<input type="' + (f.t === 'number' ? 'number' : f.t === 'color' ? 'color' : 'text') + '"' + attr + ' value="' + esc(v) + '">';
+    return '<div class="' + cls + '"><label for="' + id + '">' + esc(f.l) + '</label>' + input + help + '</div>';
+  }
+  function readFields(root, target) {
+    var errors = [];
+    root.querySelectorAll('[data-k]').forEach(function (inp) {
+      var k = inp.getAttribute('data-k'), t = inp.getAttribute('data-t'), v;
+      if (t === 'bool') v = inp.checked;
+      else if (t === 'number') v = inp.value === '' ? null : Number(inp.value);
+      else if (t === 'json') { try { v = JSON.parse(inp.value); } catch (e) { errors.push(k); inp.style.borderColor = 'var(--red)'; return; } inp.style.borderColor = ''; }
+      else if (t === 'list') v = inp.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      else if (t === 'datetime') v = inp.value ? inp.value + ':00-03:00' : '';
+      else v = inp.value;
+      if (v === null) return;
+      setPath(target, k, v);
+    });
+    return errors;
+  }
+
+  /* ---------- gráfico SVG simple ---------- */
+  function lineChart(days, series) {
+    if (!days.length) return '<div class="empty">Todavía no hay datos.</div>';
+    var W = 760, H = 220, pl = 36, pr = 10, pt = 10, pb = 26;
+    var max = 1;
+    series.forEach(function (s) { days.forEach(function (d) { max = Math.max(max, d[s.k]); }); });
+    var step = Math.pow(10, Math.floor(Math.log10(max)));
+    var top = Math.max(4, Math.ceil(max / step) * step);
+    if (top % 4) top = Math.ceil(top / 4) * 4;
+    var x = function (i) { return pl + (days.length === 1 ? (W - pl - pr) / 2 : i * (W - pl - pr) / (days.length - 1)); };
+    var y = function (v) { return pt + (H - pt - pb) * (1 - v / top); };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Evolución diaria">';
+    for (var g = 0; g <= 4; g++) {
+      var gv = top * g / 4, gy = y(gv);
+      svg += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + gy + '" y2="' + gy + '" stroke="#ece9e2"/>';
+      svg += '<text x="' + (pl - 6) + '" y="' + (gy + 4) + '" font-size="10" fill="#8f8c84" text-anchor="end">' + n(Math.round(gv)) + '</text>';
+    }
+    var every = Math.ceil(days.length / 8);
+    days.forEach(function (d, i) {
+      if (i % every === 0 || i === days.length - 1) svg += '<text x="' + x(i) + '" y="' + (H - 6) + '" font-size="10" fill="#8f8c84" text-anchor="middle">' + d.d.slice(8, 10) + '/' + d.d.slice(5, 7) + '</text>';
+    });
+    series.forEach(function (s) {
+      var pts = days.map(function (d, i) { return x(i).toFixed(1) + ',' + y(d[s.k]).toFixed(1); }).join(' ');
+      svg += '<polyline points="' + pts + '" fill="none" stroke="' + s.c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+      days.forEach(function (d, i) { svg += '<circle cx="' + x(i) + '" cy="' + y(d[s.k]) + '" r="2.5" fill="' + s.c + '"><title>' + d.d + ' · ' + s.l + ': ' + d[s.k] + '</title></circle>'; });
+    });
+    return '<div class="legend">' + series.map(function (s) { return '<span><i style="background:' + s.c + '"></i>' + s.l + '</span>'; }).join('') + '</div><div class="chart">' + svg + '</svg></div>';
+  }
+
+  /* ---------- vistas ---------- */
+  function noStore() {
+    view.innerHTML = '<h1>Bienvenido</h1><p class="sub">Todavía no hay ninguna tienda. Andá a <a href="#/setup">Instalación</a> para conectar la tuya.</p>';
+  }
+
+  var views = {};
+
+  views.dashboard = function () {
+    if (!state.store) return noStore();
+    var from = sessionStorage.getItem('nb_from') || today(29), to = sessionStorage.getItem('nb_to') || today(0);
+    view.innerHTML = '<div class="row"><div><h1>Resumen</h1><p class="sub">' + esc(state.store.name) + '</p></div><span class="sp"></span>' +
+      '<input type="date" id="from" value="' + from + '"> <span class="muted">a</span> <input type="date" id="to" value="' + to + '"></div><div id="dash"><div class="empty">Cargando…</div></div>';
+    function load() {
+      from = document.getElementById('from').value; to = document.getElementById('to').value;
+      sessionStorage.setItem('nb_from', from); sessionStorage.setItem('nb_to', to);
+      api('/stores/' + state.store.id + '/stats?from=' + from + '&to=' + to).then(function (s) {
+        var html = '<div class="kpis">' +
+          '<div class="kpi"><span>Visitantes únicos</span><b>' + n(s.visitors) + '</b><small>' + n(s.pageviews) + ' páginas vistas</small></div>' +
+          '<div class="kpi"><span>Leads captados</span><b>' + n(s.leads) + '</b><small>' + pct(s.popupConversion) + ' de ' + n(s.popupViews) + ' popups vistos</small></div>' +
+          '<div class="kpi"><span>Ventas recuperadas</span><b>' + money(s.carts.revenue) + '</b><small>' + n(s.carts.recovered) + ' de ' + n(s.carts.sent) + ' carritos contactados</small></div>' +
+          '<div class="kpi"><span>Avisos de stock</span><b>' + n(s.restock.pending) + '</b><small>esperando · ' + n(s.restock.notified) + ' avisados</small></div>' +
+          '</div>' +
+          '<div class="card"><h2>Evolución diaria</h2>' + lineChart(s.daily, [{ k: 'uv', l: 'Visitantes', c: '#2f5bea' }, { k: 'popup', l: 'Popups vistos', c: '#c2410c' }, { k: 'leads', l: 'Leads', c: '#15803d' }]) + '</div>' +
+          '<div class="grid2"><div class="card"><h2>Clics en widgets</h2><table>' +
+          '<tr><td>Barra fija de compra</td><td class="num">' + n(s.clicks.sticky) + '</td></tr>' +
+          '<tr><td>Botón de WhatsApp</td><td class="num">' + n(s.clicks.whatsapp) + '</td></tr>' +
+          '<tr><td>Tabla de talles</td><td class="num">' + n(s.clicks.sizeChart) + '</td></tr></table></div>' +
+          '<div class="card"><h2>Más pedidos sin stock</h2>' + (s.topRestock.length ? '<table>' + s.topRestock.map(function (r) {
+            return '<tr><td>' + esc(r.product_name || '—') + ' <span class="muted">' + esc(r.variant_label || '') + '</span></td><td class="num">' + n(r.n) + '</td></tr>';
+          }).join('') + '</table>' : '<div class="empty">Nadie está esperando reposición.</div>') + '</div></div>';
+        document.getElementById('dash').innerHTML = html;
+      }).catch(function (e) { document.getElementById('dash').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    }
+    document.getElementById('from').onchange = load; document.getElementById('to').onchange = load;
+    load();
+  };
+
+  views.widgets = function () {
+    if (!state.store) return noStore();
+    var cfg = state.config || {};
+    var sec = SCHEMA.filter(function (s) { return s.key === state.widget; })[0] || SCHEMA[0];
+    var list = SCHEMA.map(function (s) {
+      var on = s.fields[0].k === 'enabled' ? (getPath(cfg, s.key + '.enabled') !== undefined ? getPath(cfg, s.key + '.enabled') : s.fields[0].d) : null;
+      return '<button data-w="' + s.key + '" class="' + (s.key === sec.key ? 'on' : '') + '">' + (on === null ? '<span class="dot" style="visibility:hidden"></span>' : '<span class="dot' + (on ? ' on' : '') + '"></span>') + esc(s.title) + '</button>';
+    }).join('');
+    var sub = cfg[sec.key] || {};
+    view.innerHTML = '<h1>Widgets y popups</h1><p class="sub">Los cambios se ven en tu tienda en hasta 2 minutos.</p>' +
+      '<div class="ws"><div class="wlist">' + list + '</div><div><div class="card"><h2>' + esc(sec.title) + '</h2><p class="muted" style="margin:-8px 0 18px">' + esc(sec.desc) + '</p>' +
+      '<div class="fields" id="fields">' + sec.fields.map(function (f) { return fieldHTML(f, getPath(sub, f.k), sec.key); }).join('') + '</div></div>' +
+      '<div class="savebar"><button class="btn" id="save">Guardar cambios</button></div></div></div>';
+    view.querySelectorAll('[data-w]').forEach(function (b) { b.onclick = function () { state.widget = b.getAttribute('data-w'); views.widgets(); }; });
+    document.getElementById('save').onclick = function () {
+      var next = JSON.parse(JSON.stringify(cfg));
+      next[sec.key] = next[sec.key] || {};
+      var errs = readFields(document.getElementById('fields'), next[sec.key]);
+      if (errs.length) return toast('Hay un error de formato en: ' + errs.join(', '));
+      saveConfig(next);
+    };
+  };
+
+  function saveConfig(next) {
+    return api('/stores/' + state.store.id + '/config', { method: 'PUT', body: { config: next } }).then(function (r) {
+      state.config = r.config; toast('Guardado'); route();
+    }).catch(function (e) { toast(e.message); });
+  }
+
+  views.leads = function () {
+    if (!state.store) return noStore();
+    view.innerHTML = '<div class="row"><div><h1>Leads</h1><p class="sub">Emails captados por el popup.</p></div><span class="sp"></span><a class="btn ghost" href="/admin/api/stores/' + state.store.id + '/leads.csv">Descargar CSV</a></div><div class="card tbl" id="t"><div class="empty">Cargando…</div></div>';
+    api('/stores/' + state.store.id + '/leads').then(function (rows) {
+      document.getElementById('t').innerHTML = rows.length ? '<table><tr><th>Fecha</th><th>Email</th><th>Nombre</th><th>Premio</th><th>Código</th></tr>' + rows.map(function (r) {
+        return '<tr><td>' + dt(r.created_at) + '</td><td>' + esc(r.email) + '</td><td>' + esc(r.name || '') + '</td><td>' + esc(r.prize || '') + '</td><td><code>' + esc(r.code || '') + '</code></td></tr>';
+      }).join('') + '</table>' + (rows.length === 500 ? '<p class="muted">Se muestran los últimos 500. El CSV tiene todos.</p>' : '') : '<div class="empty">Todavía no hay leads.</div>';
+    });
+  };
+
+  views.restock = function () {
+    if (!state.store) return noStore();
+    var st = state.status || {};
+    view.innerHTML = '<h1>Avisos de stock</h1><p class="sub">Clientes que pidieron aviso cuando vuelva un producto. Se avisan solos al reponer stock.</p>' +
+      (!st.email && !st.whatsapp ? '<div class="card"><span class="tag warn">Falta configurar</span> No hay email ni WhatsApp configurados, así que los avisos quedan en espera. Mirá <a href="#/setup">Instalación</a>.</div>' : '') +
+      (!state.store.connected ? '<div class="card"><span class="tag warn">Sin conexión</span> Conectá la tienda con la app de Tiendanube para detectar cuándo vuelve el stock.</div>' : '') +
+      '<div class="card tbl" id="t"><div class="empty">Cargando…</div></div>';
+    api('/stores/' + state.store.id + '/restock').then(function (rows) {
+      document.getElementById('t').innerHTML = rows.length ? '<table><tr><th>Pedido</th><th>Producto</th><th>Contacto</th><th>Estado</th></tr>' + rows.map(function (r) {
+        return '<tr><td>' + dt(r.created_at) + '</td><td>' + (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' : '') + esc(r.product_name || r.product_id) + (r.url ? '</a>' : '') + '<br><span class="muted">' + esc(r.variant_label || '') + '</span></td>' +
+          '<td>' + esc(r.email || '') + (r.email && r.phone ? '<br>' : '') + esc(r.phone || '') + '</td>' +
+          '<td>' + (r.notified_at ? '<span class="tag ok">Avisado ' + dt(r.notified_at) + '</span>' : '<span class="tag">Esperando</span>') + (r.result && !r.notified_at ? '<br><span class="muted">' + esc(r.result) + '</span>' : '') + '</td></tr>';
+      }).join('') + '</table>' : '<div class="empty">Nadie pidió avisos todavía.</div>';
+    });
+  };
+
+  views.carts = function () {
+    if (!state.store) return noStore();
+    var cfg = (state.config || {}).abandoned || {};
+    var st = state.status || {};
+    var tags = { pending: ['', 'En espera'], sent: ['blue', 'Enviado'], recovered: ['ok', 'Recuperado'], failed: ['bad', 'Error'], skipped: ['', 'Omitido'] };
+    view.innerHTML = '<h1>Carritos abandonados</h1><p class="sub">Mensaje de WhatsApp automático a quien dejó el checkout sin terminar.</p>' +
+      (!st.whatsapp ? '<div class="card"><span class="tag warn">Falta configurar</span> Cargá las credenciales de WhatsApp Cloud API (WA_TOKEN y WA_PHONE_NUMBER_ID) en Railway. Detalle en <a href="#/setup">Instalación</a>.</div>' : '') +
+      '<div class="card"><h2>Configuración</h2><div class="fields" id="fields">' + ABANDONED.map(function (f) { return fieldHTML(f, getPath(cfg, f.k), 'ab'); }).join('') + '</div>' +
+      '<p class="muted" style="margin-top:16px">Solo se contacta a carritos creados después de activar esta opción' + (cfg.enabledAt ? ' (activada el ' + dt(cfg.enabledAt) + ')' : '') + ', y nunca a quien ya compró.</p>' +
+      '<div class="row" style="margin-top:12px"><button class="btn" id="save">Guardar</button><span class="sp"></span>' +
+      '<input id="testPhone" placeholder="Tu WhatsApp para probar" style="max-width:220px"><button class="btn ghost" id="test">Enviar prueba</button>' +
+      '<button class="btn ghost" id="run">Revisar ahora</button></div></div>' +
+      '<div class="card tbl" id="t"><div class="empty">Cargando…</div></div>';
+    document.getElementById('save').onclick = function () {
+      var next = JSON.parse(JSON.stringify(state.config || {}));
+      next.abandoned = next.abandoned || {};
+      readFields(document.getElementById('fields'), next.abandoned);
+      if (next.abandoned.enabled && !(next.abandoned.template && next.abandoned.template.name)) return toast('Falta el nombre de la plantilla');
+      saveConfig(next);
+    };
+    document.getElementById('test').onclick = function () {
+      api('/stores/' + state.store.id + '/test-whatsapp', { method: 'POST', body: { phone: document.getElementById('testPhone').value, which: 'abandoned' } })
+        .then(function (r) { toast('Enviado a ' + r.to); }, function (e) { toast(e.message); });
+    };
+    document.getElementById('run').onclick = function (ev) {
+      ev.target.disabled = true;
+      api('/stores/' + state.store.id + '/run-jobs', { method: 'POST', body: {} }).then(function (r) {
+        toast(r.abandonedError || ('Revisados: ' + ((r.abandoned || {}).fetched || 0) + ' · enviados: ' + ((r.abandoned || {}).sent || 0)));
+        views.carts();
+      }, function (e) { toast(e.message); ev.target.disabled = false; });
+    };
+    api('/stores/' + state.store.id + '/carts').then(function (rows) {
+      document.getElementById('t').innerHTML = rows.length ? '<table><tr><th>Fecha</th><th>Cliente</th><th>Productos</th><th class="num">Total</th><th>Estado</th></tr>' + rows.map(function (r) {
+        var t = tags[r.status] || ['', r.status];
+        var prods = (r.products || []).map(function (p) { return esc(p.name) + (p.quantity > 1 ? ' ×' + p.quantity : ''); }).join('<br>');
+        return '<tr><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '') + '<br><span class="muted">' + esc(r.phone || r.email || '') + '</span></td><td>' + prods + '</td>' +
+          '<td class="num">' + money(r.total) + '</td><td><span class="tag ' + t[0] + '">' + t[1] + '</span>' + (r.recovered_total ? '<br><span class="muted">' + money(r.recovered_total) + '</span>' : '') + (r.error && r.status !== 'recovered' ? '<br><span class="muted">' + esc(r.error) + '</span>' : '') + '</td></tr>';
+      }).join('') + '</table>' : '<div class="empty">Todavía no hay carritos registrados.' + (state.store.connected ? '' : ' Conectá la tienda primero.') + '</div>';
+    });
+  };
+
+  views.setup = function () {
+    var st = state.status || {};
+    var base = st.baseUrl || location.origin;
+    function chk(ok, label, detail) { return '<li><span class="tag ' + (ok ? 'ok' : 'warn') + '">' + (ok ? 'Listo' : 'Pendiente') + '</span> <b>' + label + '</b>' + (detail ? '<br><span class="muted">' + detail + '</span>' : '') + '</li>'; }
+    var snippet = state.store ? '<script src="' + base + '/w/' + state.store.id + '.js" async><\/script>' : '';
+    view.innerHTML = '<h1>Instalación</h1><p class="sub">Tres pasos para dejar de depender de apps pagas.</p>' +
+      '<div class="card"><h2>Estado</h2><ul class="checks" style="list-style:none;padding:0;margin:0">' +
+      chk(st.tiendanube, 'App de Tiendanube', 'Variables TN_APP_ID y TN_CLIENT_SECRET. Necesaria para carritos abandonados y avisos de stock.') +
+      chk(st.whatsapp, 'WhatsApp Cloud API', 'Variables WA_TOKEN y WA_PHONE_NUMBER_ID.') +
+      chk(st.email, 'Email (SMTP)', 'Variables SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS y SMTP_FROM. Sirve Gmail con contraseña de aplicación, Brevo, Resend, etc.') +
+      '</ul></div>' +
+      '<div class="card"><h2>1 · Conectar tu tienda</h2>' +
+      '<p>En el <a href="https://partners.tiendanube.com" target="_blank" rel="noopener">portal de Partners de Tiendanube</a> creá una app y usá estos datos:</p>' +
+      '<p class="muted">URL de redirección después de la instalación:</p><div class="code">' + esc(base + '/oauth/callback') + '<button onclick="__copy(\'' + base + '/oauth/callback\')">Copiar</button></div>' +
+      '<p class="muted">Webhooks de privacidad (store/redact, customers/redact, customers/data_request):</p><div class="code">' + esc(base) + '/webhooks/store-redact<br>' + esc(base) + '/webhooks/customers-redact<br>' + esc(base) + '/webhooks/customers-data-request</div>' +
+      '<p class="muted">Permisos: lectura de productos y lectura de órdenes (read_products, read_orders).</p>' +
+      '<p>Después cargá TN_APP_ID y TN_CLIENT_SECRET en Railway y tocá:</p>' +
+      '<a class="btn" href="/install"' + (st.tiendanube ? '' : ' onclick="alert(\'Primero cargá TN_APP_ID y TN_CLIENT_SECRET en Railway\');return false"') + '>Conectar con Tiendanube</a>' +
+      '<details style="margin-top:16px"><summary class="muted" style="cursor:pointer">¿Querés usar solo los widgets sin crear la app? Agregá la tienda a mano</summary>' +
+      '<div class="row" style="margin-top:12px"><input id="mid" placeholder="ID de tienda (número)" style="max-width:200px"><input id="mname" placeholder="Nombre" style="max-width:220px"><button class="btn ghost" id="madd">Agregar</button></div></details></div>' +
+      (state.store ? '<div class="card"><h2>2 · Pegar el script en tu tema</h2><p>En Tiendanube: <b>Diseño → Edición de código avanzado</b>, abrí <code>layout.tpl</code> y pegá esto justo antes de <code>&lt;/body&gt;</code>. Si ya tenías pegado el script anterior de los widgets, borralo.</p>' +
+        '<div class="code" id="snip">' + esc(snippet) + '<button id="copysnip">Copiar</button></div></div>' : '') +
+      '<div class="card"><h2>3 · WhatsApp y cupones</h2><ul style="margin:0;padding-left:18px;line-height:1.7">' +
+      '<li>Creá en Meta (WhatsApp Manager) las plantillas de mensajes y esperá la aprobación. Ejemplo para carritos: <i>"Hola {{1}}, te quedaron productos en el carrito. Podés terminar tu compra acá: {{2}}"</i>.</li>' +
+      '<li>Creá en Tiendanube (Descuentos → Cupones) los códigos que uses en la ruleta o el popup.</li></ul></div>';
+    var mb = document.getElementById('madd');
+    if (mb) mb.onclick = function () {
+      api('/stores', { method: 'POST', body: { id: document.getElementById('mid').value, name: document.getElementById('mname').value } })
+        .then(function (r) { toast('Tienda agregada'); return loadStores(r.id); }, function (e) { toast(e.message); });
+    };
+    var cs = document.getElementById('copysnip');
+    if (cs) cs.onclick = function () { copy(snippet); };
+  };
+
+  /* ---------- navegación ---------- */
+  function route() {
+    var h = location.hash.replace(/^#\//, '');
+    var m = h.match(/^store\/(\d+)/);
+    if (m) { selectStore(m[1]); location.hash = '#/dashboard'; return; }
+    var v = views[h] ? h : 'dashboard';
+    document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-v') === v); });
+    views[v]();
+  }
+
+  function selectStore(id) {
+    var s = state.stores.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!s) return Promise.resolve();
+    localStorage.setItem('nb_store', s.id);
+    document.getElementById('storeSel').value = s.id;
+    return api('/stores/' + s.id + '/config').then(function (r) { state.store = r.store; state.config = r.config; });
+  }
+
+  function loadStores(prefer) {
+    return api('/stores').then(function (stores) {
+      state.stores = stores;
+      var sel = document.getElementById('storeSel');
+      sel.innerHTML = stores.length ? stores.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + (s.connected ? '' : ' (sin conectar)') + '</option>'; }).join('') : '<option>Sin tiendas</option>';
+      var pick = prefer || localStorage.getItem('nb_store') || (stores[0] && stores[0].id);
+      if (!stores.some(function (s) { return String(s.id) === String(pick); })) pick = stores[0] && stores[0].id;
+      return pick ? selectStore(pick) : null;
+    }).then(route);
+  }
+
+  document.getElementById('storeSel').onchange = function (e) { selectStore(e.target.value).then(route); };
+  window.addEventListener('hashchange', route);
+  api('/status').then(function (s) { state.status = s; }).catch(function () {}).then(function () {
+    var m = location.hash.match(/store\/(\d+)/);
+    return loadStores(m && m[1]);
+  });
+})();
+</script>
+</body>
+</html>

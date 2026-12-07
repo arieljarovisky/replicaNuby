@@ -1,0 +1,470 @@
+const express = require('express');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { query, migrate } = require('./db');
+const tn = require('./tiendanube');
+const jobs = require('./jobs');
+const msg = require('./messaging');
+
+const PORT = process.env.PORT || 3000;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update('nb:' + (ADMIN_PASSWORD || '')).digest('hex');
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+
+function baseUrl(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
+  return `${req.protocol}://${req.get('host')}`;
+}
+
+const app = express();
+app.set('trust proxy', true);
+app.disable('x-powered-by');
+
+/* ------------------------------------------------------------------ */
+/* Utilidades                                                          */
+/* ------------------------------------------------------------------ */
+function parseCookies(req) {
+  const out = {};
+  (req.headers.cookie || '').split(';').forEach((p) => {
+    const i = p.indexOf('=');
+    if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim());
+  });
+  return out;
+}
+function sign(value) { return crypto.createHmac('sha256', SESSION_SECRET).update(value).digest('hex'); }
+function makeSession() {
+  const exp = String(Date.now() + 30 * 86400000);
+  return `${exp}.${sign(exp)}`;
+}
+function validSession(token) {
+  if (!token) return false;
+  const [exp, sig] = token.split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  const good = sign(exp);
+  return sig.length === good.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good));
+}
+function requireAdmin(req, res, next) {
+  if (validSession(parseCookies(req).nb_session)) return next();
+  if (req.path.startsWith('/api/') || req.originalUrl.startsWith('/admin/api/')) return res.status(401).json({ error: 'No autorizado' });
+  return res.redirect('/admin/login');
+}
+
+// Limitador simple en memoria
+const buckets = new Map();
+function rateLimit(limitPerMin) {
+  return (req, res, next) => {
+    const key = req.ip + ':' + req.path + ':' + limitPerMin;
+    const now = Date.now();
+    const b = buckets.get(key) || { n: 0, t: now };
+    if (now - b.t > 60000) { b.n = 0; b.t = now; }
+    b.n++;
+    buckets.set(key, b);
+    if (b.n > limitPerMin) return res.status(429).json({ error: 'Demasiadas solicitudes' });
+    next();
+  };
+}
+setInterval(() => { const now = Date.now(); for (const [k, b] of buckets) if (now - b.t > 120000) buckets.delete(k); }, 60000).unref();
+
+function cors(req, res, next) {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+}
+
+// Cache de tiendas para servir el widget rápido
+const storeCache = new Map();
+async function getStore(id, fresh) {
+  if (!/^\d{1,15}$/.test(String(id))) return null;
+  const c = storeCache.get(String(id));
+  if (!fresh && c && Date.now() - c.t < 60000) return c.store;
+  const { rows } = await query('SELECT * FROM stores WHERE id=$1', [id]);
+  const store = rows[0] || null;
+  storeCache.set(String(id), { store, t: Date.now() });
+  return store;
+}
+function clean(v, max = 300) { return v == null ? null : String(v).trim().slice(0, max) || null; }
+
+const asyncH = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+/* ------------------------------------------------------------------ */
+/* Webhooks (necesitan el body crudo para validar la firma)            */
+/* ------------------------------------------------------------------ */
+function verifyHmac(req) {
+  const header = req.get('x-linkedstore-hmac-sha256');
+  if (!header || !process.env.TN_CLIENT_SECRET) return false;
+  const digest = crypto.createHmac('sha256', process.env.TN_CLIENT_SECRET).update(req.body).digest('hex');
+  return header.length === digest.length && crypto.timingSafeEqual(Buffer.from(header), Buffer.from(digest));
+}
+
+app.post('/webhooks/:kind', express.raw({ type: '*/*', limit: '1mb' }), asyncH(async (req, res) => {
+  if (!verifyHmac(req)) return res.status(401).send('firma inválida');
+  let payload = {};
+  try { payload = JSON.parse(req.body.toString('utf8')); } catch { return res.status(400).send('json'); }
+  res.sendStatus(200); // Tiendanube exige respuesta en < 3 s: procesamos después
+
+  setImmediate(async () => {
+    try {
+      const store = await getStore(payload.store_id, true);
+      const kind = req.params.kind;
+      if (kind === 'tiendanube') {
+        if (!store) return;
+        if (payload.event === 'product/updated') await jobs.processRestockForProduct(store, payload.id);
+        else if (payload.event === 'order/created') await jobs.handleOrderCreated(store, payload.id);
+        else if (payload.event === 'app/uninstalled') {
+          await query('UPDATE stores SET access_token=NULL, uninstalled_at=now() WHERE id=$1', [store.id]);
+          storeCache.delete(String(store.id));
+        }
+      } else if (kind === 'store-redact') {
+        await query('DELETE FROM stores WHERE id=$1', [payload.store_id]);
+      } else if (kind === 'customers-redact') {
+        const c = payload.customer || {};
+        if (c.email) {
+          await query('DELETE FROM leads WHERE store_id=$1 AND lower(email)=lower($2)', [payload.store_id, c.email]);
+          await query('DELETE FROM restock_requests WHERE store_id=$1 AND lower(email)=lower($2)', [payload.store_id, c.email]);
+          await query('UPDATE abandoned_carts SET email=NULL, phone=NULL, name=NULL WHERE store_id=$1 AND lower(email)=lower($2)', [payload.store_id, c.email]);
+        }
+      }
+      // customers-data-request: los datos se pueden exportar desde el panel (CSV)
+    } catch (e) { console.warn('webhook', req.params.kind, e.message); }
+  });
+}));
+
+app.use(express.json({ limit: '200kb' }));
+app.use(express.text({ type: 'text/plain', limit: '200kb' }));
+
+/* ------------------------------------------------------------------ */
+/* Instalación (OAuth)                                                 */
+/* ------------------------------------------------------------------ */
+app.get('/install', (req, res) => {
+  if (!process.env.TN_APP_ID) return res.status(500).send('Falta configurar TN_APP_ID');
+  const state = crypto.randomBytes(16).toString('hex');
+  res.set('Set-Cookie', `nb_state=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
+  res.redirect(tn.authorizeUrl(state));
+});
+
+app.get('/oauth/callback', asyncH(async (req, res) => {
+  const { code, state } = req.query;
+  if (!code) return res.status(400).send('Falta el código de autorización');
+  const expected = parseCookies(req).nb_state;
+  // Si la instalación empezó desde Tiendanube (sin pasar por /install) no hay cookie; se acepta igual.
+  if (expected && state && expected !== state) return res.status(400).send('El estado no coincide. Volvé a intentar.');
+
+  const { accessToken, scope, storeId } = await tn.exchangeCode(code);
+  const temp = { id: storeId, access_token: accessToken };
+  let info = {};
+  try { info = (await tn.get(temp, '/store')) || {}; } catch (e) { console.warn('store info', e.message); }
+  const name = tn.pickLang(info.name) || `Tienda ${storeId}`;
+  const domain = info.original_domain || (info.domains && info.domains[0]) || null;
+
+  await query(
+    `INSERT INTO stores (id, name, domain, access_token, scope, installed_at, uninstalled_at)
+     VALUES ($1,$2,$3,$4,$5,now(),NULL)
+     ON CONFLICT (id) DO UPDATE SET name=$2, domain=COALESCE($3, stores.domain), access_token=$4, scope=$5, uninstalled_at=NULL`,
+    [storeId, name, domain, accessToken, scope]
+  );
+  storeCache.delete(String(storeId));
+  await tn.registerWebhooks({ id: storeId, access_token: accessToken }, baseUrl(req));
+  res.set('Set-Cookie', 'nb_state=; Path=/; Max-Age=0');
+  res.redirect(`/admin#/store/${storeId}`);
+}));
+
+/* ------------------------------------------------------------------ */
+/* API pública (la usa el script en la tienda)                         */
+/* ------------------------------------------------------------------ */
+const widgetSource = () => fs.readFileSync(path.join(PUBLIC_DIR, 'widget.js'), 'utf8');
+let widgetCache = { src: widgetSource(), t: Date.now() };
+
+app.get('/w/:storeId.js', asyncH(async (req, res) => {
+  const store = await getStore(req.params.storeId);
+  res.type('application/javascript');
+  if (!store) return res.status(404).send('/* tienda no encontrada */');
+  if (process.env.NODE_ENV !== 'production' && Date.now() - widgetCache.t > 2000) widgetCache = { src: widgetSource(), t: Date.now() };
+  const cfg = { ...(store.config || {}) };
+  delete cfg.abandoned; // configuración solo del servidor
+  if (cfg.restock) {
+    const { whatsappTemplate, emailSubject, emailBody, emailColor, ...pub } = cfg.restock;
+    cfg.restock = pub;
+  }
+  const boot = `window.TW_SERVER=${JSON.stringify({ api: baseUrl(req), store: String(store.id) })};` +
+    `window.TW_REMOTE_CONFIG=${JSON.stringify(cfg).replace(/</g, '\\u003c')};\n`;
+  res.set('Cache-Control', 'public, max-age=120');
+  res.send(boot + widgetCache.src);
+}));
+
+app.use('/api', cors);
+
+const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart']);
+
+app.post('/api/e', rateLimit(240), asyncH(async (req, res) => {
+  let body = req.body;
+  if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return res.sendStatus(400); } }
+  const store = await getStore(body && body.s);
+  if (!store) return res.sendStatus(404);
+  const visitor = clean(body.v, 64);
+  const evs = (Array.isArray(body.ev) ? body.ev : []).slice(0, 20).filter((e) => e && EVENT_TYPES.has(e.t));
+  for (const e of evs) {
+    const meta = e.m && typeof e.m === 'object' ? JSON.stringify(e.m).slice(0, 1000) : null;
+    await query('INSERT INTO events (store_id, type, visitor, meta) VALUES ($1,$2,$3,$4)', [store.id, e.t, visitor, meta]);
+  }
+  res.sendStatus(204);
+}));
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+app.post('/api/lead', rateLimit(10), asyncH(async (req, res) => {
+  let b = req.body;
+  if (typeof b === 'string') { try { b = JSON.parse(b); } catch { return res.sendStatus(400); } }
+  const store = await getStore(b && b.s);
+  if (!store) return res.status(404).json({ error: 'tienda' });
+  const email = clean(b.email, 200);
+  if (!email || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'email inválido' });
+  await query(
+    `INSERT INTO leads (store_id, email, name, phone, prize, code, page) VALUES ($1,lower($2),$3,$4,$5,$6,$7)
+     ON CONFLICT (store_id, email) DO UPDATE SET name=COALESCE(EXCLUDED.name, leads.name), phone=COALESCE(EXCLUDED.phone, leads.phone)`,
+    [store.id, email, clean(b.name, 100), clean(b.phone, 40), clean(b.prize, 100), clean(b.code, 60), clean(b.page, 500)]
+  );
+  // Reenvío opcional a otro sistema (Zapier, Make, Apps Script, etc.)
+  const hook = (store.config && store.config.popup && store.config.popup.forwardWebhook) || null;
+  if (hook && /^https:\/\//.test(hook)) {
+    fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...b, s: undefined, store: store.id, date: new Date().toISOString() }) }).catch(() => {});
+  }
+  res.json({ ok: true });
+}));
+
+app.post('/api/restock', rateLimit(10), asyncH(async (req, res) => {
+  let b = req.body;
+  if (typeof b === 'string') { try { b = JSON.parse(b); } catch { return res.sendStatus(400); } }
+  const store = await getStore(b && b.s);
+  if (!store) return res.status(404).json({ error: 'tienda' });
+  const email = clean(b.email, 200);
+  const phone = clean(b.phone, 40);
+  if (email && !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Revisá el email' });
+  if (!email && !phone) return res.status(400).json({ error: 'Dejanos un email o WhatsApp' });
+  if (phone && !msg.normalizePhone(phone, ((store.config || {}).restock || {}).defaultCountry || '54')) {
+    return res.status(400).json({ error: 'Revisá el número de WhatsApp (con código de área)' });
+  }
+  const pid = Number(b.product_id), vid = Number(b.variant_id);
+  if (!pid || !vid) return res.status(400).json({ error: 'producto' });
+  try {
+    await query(
+      `INSERT INTO restock_requests (store_id, product_id, variant_id, product_name, variant_label, url, email, phone)
+       VALUES ($1,$2,$3,$4,$5,$6,lower($7),$8)`,
+      [store.id, pid, vid, clean(b.product_name, 200), clean(b.variant_label, 120), clean(b.url, 500), email, phone]
+    );
+  } catch (e) {
+    if (e.code !== '23505') throw e; // ya estaba anotado: lo tomamos como éxito
+  }
+  res.json({ ok: true });
+}));
+
+/* ------------------------------------------------------------------ */
+/* Panel de administración                                             */
+/* ------------------------------------------------------------------ */
+app.get('/', (req, res) => res.redirect('/admin'));
+app.get('/health', (req, res) => res.json({ ok: true }));
+
+app.get('/admin/login', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'login.html')));
+app.post('/admin/login', express.urlencoded({ extended: false }), rateLimit(10), (req, res) => {
+  const pass = (req.body && req.body.password) || '';
+  if (!ADMIN_PASSWORD) return res.status(500).send('Configurá la variable ADMIN_PASSWORD');
+  const a = crypto.createHash('sha256').update(pass).digest();
+  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+  if (!crypto.timingSafeEqual(a, b)) return res.redirect('/admin/login?error=1');
+  res.set('Set-Cookie', `nb_session=${makeSession()}; Path=/; HttpOnly; ${req.secure ? 'Secure; ' : ''}SameSite=Lax; Max-Age=${30 * 86400}`);
+  res.redirect('/admin');
+});
+app.post('/admin/logout', (req, res) => {
+  res.set('Set-Cookie', 'nb_session=; Path=/; Max-Age=0');
+  res.redirect('/admin/login');
+});
+
+app.get('/admin', requireAdmin, (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
+
+const admin = express.Router();
+admin.use(requireAdmin);
+
+admin.get('/status', (req, res) => res.json({
+  baseUrl: baseUrl(req),
+  tiendanube: !!(process.env.TN_APP_ID && process.env.TN_CLIENT_SECRET),
+  whatsapp: msg.whatsappConfigured(),
+  email: msg.emailConfigured()
+}));
+
+admin.get('/stores', asyncH(async (req, res) => {
+  const { rows } = await query('SELECT id, name, domain, installed_at, uninstalled_at, (access_token IS NOT NULL) AS connected FROM stores ORDER BY installed_at');
+  res.json(rows);
+}));
+
+// Alta manual (para usar los widgets antes de conectar la app de Tiendanube)
+admin.post('/stores', asyncH(async (req, res) => {
+  const id = String(req.body.id || '').trim();
+  if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ error: 'El ID de tienda es un número (lo ves en Mi cuenta en el admin de Tiendanube)' });
+  await query('INSERT INTO stores (id, name, domain) VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING',
+    [id, clean(req.body.name, 100) || `Tienda ${id}`, clean(req.body.domain, 200)]);
+  res.json({ ok: true, id });
+}));
+
+async function storeParam(req, res) {
+  const s = await getStore(req.params.id, true);
+  if (!s) { res.status(404).json({ error: 'Tienda no encontrada' }); return null; }
+  return s;
+}
+
+admin.get('/stores/:id/config', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  res.json({ store: { id: s.id, name: s.name, domain: s.domain, connected: !!s.access_token }, config: s.config || {} });
+}));
+
+admin.put('/stores/:id/config', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const cfg = req.body && req.body.config;
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return res.status(400).json({ error: 'config inválida' });
+  // Al activar carritos abandonados se guarda la fecha: nunca se contacta a carritos anteriores
+  const prev = (s.config || {}).abandoned || {};
+  if (cfg.abandoned && cfg.abandoned.enabled) {
+    cfg.abandoned.enabledAt = prev.enabled && prev.enabledAt ? prev.enabledAt : new Date().toISOString();
+  }
+  await query('UPDATE stores SET config=$2 WHERE id=$1', [s.id, JSON.stringify(cfg)]);
+  storeCache.delete(String(s.id));
+  res.json({ ok: true, config: cfg });
+}));
+
+function range(req) {
+  const to = req.query.to ? new Date(req.query.to + 'T23:59:59.999-03:00') : new Date();
+  const from = req.query.from ? new Date(req.query.from + 'T00:00:00-03:00') : new Date(Date.now() - 29 * 86400000);
+  return [isNaN(from) ? new Date(Date.now() - 29 * 86400000) : from, isNaN(to) ? new Date() : to];
+}
+
+admin.get('/stores/:id/stats', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const [from, to] = range(req);
+  const p = [s.id, from, to];
+  const TZ = 'America/Argentina/Buenos_Aires';
+  const [ev, daily, leads, leadsDaily, carts, restock, topRestock] = await Promise.all([
+    query(`SELECT type, count(*)::int AS n, count(DISTINCT visitor)::int AS u FROM events
+           WHERE store_id=$1 AND created_at BETWEEN $2 AND $3 GROUP BY type`, p),
+    query(`SELECT to_char(date_trunc('day', created_at AT TIME ZONE '${TZ}'), 'YYYY-MM-DD') AS d,
+                  count(*) FILTER (WHERE type='pageview')::int AS pv,
+                  count(DISTINCT visitor) FILTER (WHERE type='pageview')::int AS uv,
+                  count(*) FILTER (WHERE type='popup_view')::int AS popup
+           FROM events WHERE store_id=$1 AND created_at BETWEEN $2 AND $3 GROUP BY 1 ORDER BY 1`, p),
+    query(`SELECT count(*)::int AS n FROM leads WHERE store_id=$1 AND created_at BETWEEN $2 AND $3`, p),
+    query(`SELECT to_char(date_trunc('day', created_at AT TIME ZONE '${TZ}'), 'YYYY-MM-DD') AS d, count(*)::int AS n
+           FROM leads WHERE store_id=$1 AND created_at BETWEEN $2 AND $3 GROUP BY 1`, p),
+    query(`SELECT count(*) FILTER (WHERE status IN ('sent','recovered'))::int AS sent,
+                  count(*) FILTER (WHERE status='recovered')::int AS recovered,
+                  coalesce(sum(recovered_total) FILTER (WHERE status='recovered'),0)::float AS revenue,
+                  count(*) FILTER (WHERE status='failed')::int AS failed
+           FROM abandoned_carts WHERE store_id=$1 AND tn_created_at BETWEEN $2 AND $3`, p),
+    query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE notified_at IS NOT NULL)::int AS notified,
+                  count(*) FILTER (WHERE notified_at IS NULL)::int AS pending
+           FROM restock_requests WHERE store_id=$1 AND created_at BETWEEN $2 AND $3`, p),
+    query(`SELECT product_name, variant_label, count(*)::int AS n FROM restock_requests
+           WHERE store_id=$1 AND notified_at IS NULL GROUP BY 1,2 ORDER BY 3 DESC LIMIT 10`, [s.id])
+  ]);
+  const byType = Object.fromEntries(ev.rows.map((r) => [r.type, r]));
+  const ld = Object.fromEntries(leadsDaily.rows.map((r) => [r.d, r.n]));
+  // Serie diaria completa (incluye días sin datos)
+  const days = [];
+  const dmap = Object.fromEntries(daily.rows.map((r) => [r.d, r]));
+  for (let t = new Date(from); t <= to; t = new Date(t.getTime() + 86400000)) {
+    const d = new Date(t.getTime() - 3 * 3600000).toISOString().slice(0, 10);
+    if (days.length && days[days.length - 1].d === d) continue;
+    const r = dmap[d] || {};
+    days.push({ d, pv: r.pv || 0, uv: r.uv || 0, popup: r.popup || 0, leads: ld[d] || 0 });
+  }
+  const popupViews = (byType.popup_view || {}).n || 0;
+  res.json({
+    visitors: (byType.pageview || {}).u || 0,
+    pageviews: (byType.pageview || {}).n || 0,
+    popupViews,
+    leads: leads.rows[0].n,
+    popupConversion: popupViews ? leads.rows[0].n / popupViews : 0,
+    clicks: {
+      sticky: (byType.sticky_add || {}).n || 0,
+      whatsapp: (byType.whatsapp_click || {}).n || 0,
+      sizeChart: (byType.size_chart_open || {}).n || 0
+    },
+    carts: carts.rows[0],
+    restock: restock.rows[0],
+    topRestock: topRestock.rows,
+    daily: days
+  });
+}));
+
+admin.get('/stores/:id/leads', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const { rows } = await query('SELECT email, name, phone, prize, code, page, created_at FROM leads WHERE store_id=$1 ORDER BY created_at DESC LIMIT 500', [s.id]);
+  res.json(rows);
+}));
+
+admin.get('/stores/:id/leads.csv', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const { rows } = await query('SELECT created_at, email, name, phone, prize, code, page FROM leads WHERE store_id=$1 ORDER BY created_at DESC', [s.id]);
+  const esc = (v) => {
+    let x = v == null ? '' : (v instanceof Date ? v.toISOString() : String(v));
+    if (/^[=+\-@]/.test(x)) x = "'" + x; // evita inyección de fórmulas en Excel
+    return '"' + x.replace(/"/g, '""') + '"';
+  };
+  const csv = ['fecha,email,nombre,telefono,premio,codigo,pagina', ...rows.map((r) => [r.created_at, r.email, r.name, r.phone, r.prize, r.code, r.page].map(esc).join(','))].join('\n');
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="leads-${s.id}.csv"`);
+  res.send('\ufeff' + csv);
+}));
+
+admin.get('/stores/:id/restock', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const { rows } = await query('SELECT * FROM restock_requests WHERE store_id=$1 ORDER BY created_at DESC LIMIT 300', [s.id]);
+  res.json(rows);
+}));
+
+admin.get('/stores/:id/carts', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const { rows } = await query(`SELECT id, email, phone, name, total, url, products, tn_created_at, status, sent_at, error, recovered_total
+                                FROM abandoned_carts WHERE store_id=$1 ORDER BY tn_created_at DESC NULLS LAST LIMIT 300`, [s.id]);
+  res.json(rows);
+}));
+
+admin.post('/stores/:id/run-jobs', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.status(400).json({ error: 'La tienda no está conectada con la app de Tiendanube' });
+  const out = {};
+  try { out.abandoned = await jobs.syncAbandoned(s); } catch (e) { out.abandonedError = e.message; }
+  try { out.restockNotified = await jobs.restockSweep(s); } catch (e) { out.restockError = e.message; }
+  res.json(out);
+}));
+
+admin.post('/stores/:id/test-whatsapp', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const to = msg.normalizePhone(req.body.phone, '54');
+  if (!to) return res.status(400).json({ error: 'Número inválido' });
+  const which = req.body.which === 'restock' ? ((s.config || {}).restock || {}).whatsappTemplate : ((s.config || {}).abandoned || {}).template;
+  try {
+    await msg.sendWhatsAppTemplate(s.id, to, which, { name: 'Prueba', url: s.domain ? `https://${s.domain}` : 'https://example.com', product: 'Producto de prueba', variant: 'M', total: '10.000', store: s.name }, 'test');
+    res.json({ ok: true, to });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+}));
+
+admin.get('/stores/:id/messages', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const { rows } = await query('SELECT * FROM messages WHERE store_id=$1 ORDER BY created_at DESC LIMIT 100', [s.id]);
+  res.json(rows);
+}));
+
+app.use('/admin/api', admin);
+app.use('/static', express.static(PUBLIC_DIR, { maxAge: '1h', index: false }));
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (res.headersSent) return;
+  res.status(500).json({ error: 'Error interno', detail: process.env.NODE_ENV === 'production' ? undefined : err.message });
+});
+
+migrate().then(() => {
+  app.listen(PORT, () => console.log(`NubeBoost escuchando en :${PORT}`));
+  if (process.env.DISABLE_JOBS !== '1') jobs.start();
+}).catch((e) => { console.error('Error de migración', e); process.exit(1); });

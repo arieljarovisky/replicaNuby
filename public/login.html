@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ingresar · NubeBoost</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f3ef;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1c1b19}
+  form{width:min(360px,92vw);background:#fff;border:1px solid #e6e3dc;border-radius:16px;padding:32px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;margin-bottom:24px}
+  .logo i{width:28px;height:28px;border-radius:8px;background:#1c1b19;display:grid;place-items:center;color:#d7ff5a;font-style:normal;font-size:15px}
+  label{font-size:13px;color:#6b6860;display:block;margin-bottom:6px}
+  input{width:100%;padding:12px 14px;border:1px solid #d9d5cc;border-radius:10px;font:inherit;font-size:15px}
+  input:focus{outline:2px solid #1c1b19;outline-offset:1px;border-color:transparent}
+  button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:10px;background:#1c1b19;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+  .err{color:#c2410c;font-size:13px;margin-top:10px;display:none}
+</style>
+</head>
+<body>
+<form method="post" action="/admin/login">
+  <div class="logo"><i>N</i>NubeBoost</div>
+  <label for="p">Contraseña del panel</label>
+  <input id="p" type="password" name="password" autocomplete="current-password" autofocus required>
+  <button type="submit">Ingresar</button>
+  <div class="err" id="err">Contraseña incorrecta.</div>
+</form>
+<script>if (location.search.indexOf('error') > -1) document.getElementById('err').style.display = 'block';</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "nube-boost",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App propia de widgets, leads, reposición de stock y carritos abandonados para Tiendanube",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "nodemailer": "^6.9.16",
+    "pg": "^8.13.1"
+  }
+}

@@ -1,0 +1,107 @@
+// Envío de WhatsApp (Cloud API de Meta) y email (SMTP)
+const nodemailer = require('nodemailer');
+const { query } = require('./db');
+
+const WA_VERSION = process.env.WA_API_VERSION || 'v21.0';
+
+/** Normaliza un teléfono a formato internacional sin "+" (ej. Argentina: 549 + área + número). */
+function normalizePhone(raw, defaultCountry = '54') {
+  if (!raw) return null;
+  let d = String(raw).replace(/\D/g, '');
+  if (!d) return null;
+  if (d.startsWith('00')) d = d.slice(2);
+  if (defaultCountry === '54') {
+    if (d.startsWith('54')) {
+      d = d.slice(2);
+    }
+    if (d.startsWith('9') && d.length === 11) d = d.slice(1);
+    if (d.startsWith('0')) d = d.slice(1);
+    // Quita el "15" de celulares escritos en formato local (área de 2 a 4 dígitos + 15 + número)
+    if (d.length === 12) {
+      for (const areaLen of [2, 3, 4]) {
+        if (d.substr(areaLen, 2) === '15') { d = d.slice(0, areaLen) + d.slice(areaLen + 2); break; }
+      }
+    }
+    if (d.length !== 10) return null;
+    return '549' + d;
+  }
+  if (!d.startsWith(defaultCountry) && d.length <= 11) d = defaultCountry + d;
+  return d.length >= 10 && d.length <= 15 ? d : null;
+}
+
+function fill(template, vars) {
+  return String(template || '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
+}
+
+async function log(storeId, channel, recipient, kind, status, error) {
+  try {
+    await query('INSERT INTO messages (store_id, channel, recipient, kind, status, error) VALUES ($1,$2,$3,$4,$5,$6)',
+      [storeId, channel, recipient, kind, status, error ? String(error).slice(0, 500) : null]);
+  } catch (e) { console.warn('log message', e.message); }
+}
+
+function whatsappConfigured() {
+  return !!(process.env.WA_TOKEN && process.env.WA_PHONE_NUMBER_ID);
+}
+
+/**
+ * Envía una plantilla aprobada por Meta.
+ * tpl = { name, language, params: ["{name}", "{url}"] }
+ */
+async function sendWhatsAppTemplate(storeId, to, tpl, vars, kind) {
+  if (!whatsappConfigured()) throw new Error('WhatsApp no configurado (faltan WA_TOKEN / WA_PHONE_NUMBER_ID)');
+  if (!tpl || !tpl.name) throw new Error('Falta el nombre de la plantilla de WhatsApp');
+  const parameters = (tpl.params || []).map((p) => ({ type: 'text', text: fill(p, vars).slice(0, 1000) || '-' }));
+  const body = {
+    messaging_product: 'whatsapp',
+    to,
+    type: 'template',
+    template: {
+      name: tpl.name,
+      language: { code: tpl.language || 'es_AR' },
+      components: parameters.length ? [{ type: 'body', parameters }] : []
+    }
+  };
+  const res = await fetch(`https://graph.facebook.com/${WA_VERSION}/${process.env.WA_PHONE_NUMBER_ID}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.WA_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = (data.error && (data.error.error_user_msg || data.error.message)) || `HTTP ${res.status}`;
+    await log(storeId, 'whatsapp', to, kind, 'failed', msg);
+    throw new Error(msg);
+  }
+  await log(storeId, 'whatsapp', to, kind, 'sent');
+  return data;
+}
+
+let transporter = null;
+function emailConfigured() {
+  return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+function getTransporter() {
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: Number(process.env.SMTP_PORT) === 465,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+    });
+  }
+  return transporter;
+}
+
+async function sendEmail(storeId, to, subject, html, kind) {
+  if (!emailConfigured()) throw new Error('Email no configurado (faltan SMTP_HOST / SMTP_USER / SMTP_PASS)');
+  try {
+    await getTransporter().sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, html });
+    await log(storeId, 'email', to, kind, 'sent');
+  } catch (e) {
+    await log(storeId, 'email', to, kind, 'failed', e.message);
+    throw e;
+  }
+}
+
+module.exports = { normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };
