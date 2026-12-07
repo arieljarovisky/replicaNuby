@@ -247,6 +247,7 @@ app.post('/api/style', rateLimit(20), asyncH(async (req, res) => {
   const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : null);
   const style = {
     font: clean(b.style.font, 200), text: hex(b.style.text), primary: hex(b.style.primary),
+    origin: /^https:\/\/[a-z0-9.-]+$/i.test(b.style.origin || '') ? b.style.origin : (store.detected_style && store.detected_style.origin) || null,
     primaryText: hex(b.style.primaryText), radius: /^\d{1,2}(\.\d+)?px$/.test(b.style.radius || '') ? b.style.radius : null,
     at: new Date().toISOString()
   };

@@ -36,7 +36,7 @@
 
     countdown: {
       enabled: true, mode: 'evergreen', endDate: '', minutes: 30,
-      text: '🔥 Envío gratis en compras superiores a $50.000 — termina en {timer}',
+      text: '🔥 Oferta por tiempo limitado — termina en {timer}',
       expiredText: '', position: 'top', background: '#111111', color: '#ffffff', dismissible: true, link: ''
     },
 
@@ -132,6 +132,24 @@
   var SERVER = window.TW_SERVER || null;
   var PREVIEW = !!window.TW_PREVIEW;
   var S = C.selectors;
+
+  // Modo prueba: los widgets en "Solo yo" se ven únicamente en navegadores que abrieron ?nb_test=1
+  var TESTER = false;
+  try {
+    var qm = location.search.match(/[?&]nb_test=([^&]*)/);
+    if (qm) {
+      if (qm[1] === '0') localStorage.removeItem('tw_tester');
+      else {
+        localStorage.setItem('tw_tester', '1');
+        if (qm[1] === 'reset') Object.keys(localStorage).forEach(function (k) { if (k.indexOf('tw_') === 0 && k !== 'tw_tester' && k !== 'tw_vid') localStorage.removeItem(k); });
+      }
+    }
+    TESTER = localStorage.getItem('tw_tester') === '1';
+  } catch (e) {}
+  Object.keys(C).forEach(function (k) {
+    var w = C[k];
+    if (isObj(w) && w.enabled && w.audience === 'test' && !TESTER && !PREVIEW) w.enabled = false;
+  });
 
   function $(sel, root) { try { return (root || document).querySelector(sel); } catch (e) { return null; } }
   function $$(sel, root) { try { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); } catch (e) { return []; } }
@@ -312,6 +330,7 @@
       var last = store.get('style_sent');
       if (!last || Date.now() - last > 86400000) {
         store.set('style_sent', Date.now());
+        d.origin = location.origin;
         postJSON('/api/style', { style: d }).catch(function () {});
       }
     }
@@ -1157,8 +1176,15 @@
   /* ================================================================== */
   /* Arranque                                                            */
   /* ================================================================== */
+  function testerBadge() {
+    if (!TESTER || PREVIEW) return;
+    var b = root(el('div', { style: 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;background:#1c1b19;color:#d7ff5a;font:600 12px system-ui,sans-serif;padding:6px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center' }));
+    b.innerHTML = '🧪 Modo prueba NubeBoost <a href="?nb_test=reset" style="color:#fff">Reiniciar</a><a href="?nb_test=0" style="color:#fff">Salir</a>';
+  }
+
   function init() {
     injectCSS();
+    testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
     [countdown, whatsapp, stickyCart, liveViewers, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }

@@ -95,6 +95,11 @@
   .seg button{border:0;background:#fff;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}.seg button.on{background:var(--ink);color:#fff}
   .savebar{position:fixed;left:224px;right:0;bottom:0;background:var(--ink);color:#fff;padding:12px 32px;display:flex;align-items:center;gap:12px;transform:translateY(100%);transition:transform .2s;z-index:10}
   .savebar.on{transform:none}.savebar .btn{background:var(--accent);color:var(--ink);border-color:var(--accent)}.savebar .btn.ghost{background:transparent;color:#fff;border-color:#55534d}
+  .aud{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;flex:none}
+  .aud button{border:0;background:#fff;padding:6px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;color:var(--muted);border-right:1px solid var(--line)}
+  .aud button:last-child{border-right:0}
+  .aud button.on.off{background:#eeece6;color:var(--ink)}.aud button.on.test{background:#fff4d6;color:#8a5a00}.aud button.on.all{background:var(--green);color:#fff}
+  .testbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#fffbea;border:1px solid #f3e3a6;border-radius:var(--r);padding:14px 18px;margin-bottom:8px}
   .sz-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
   .grid-ed{overflow-x:auto}.grid-ed table td,.grid-ed table th{padding:3px;border:0}.grid-ed input{padding:7px 8px;min-width:80px}
   .steps{list-style:none;padding:0;margin:0}.steps li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}.steps li:last-child{border:0}
@@ -272,6 +277,26 @@
       sections: [{ t: 'Botón', fields: [{ k: 'phone', l: 'Número', t: 'text', ph: '5491123456789', help: 'Con código de país, sin + ni espacios' }, { k: 'position', l: 'Posición', t: 'select', o: POS }, { k: 'tooltip', l: 'Globo de texto', t: 'text', full: 1 }, { k: 'message', l: 'Mensaje general', t: 'text', full: 1 }, { k: 'productMessage', l: 'Mensaje en un producto', t: 'text', full: 1 }] }] }
   ];
   function W(key) { return WIDGETS.filter(function (w) { return w.key === key; })[0]; }
+  function audienceOf(c) { c = c || {}; return !c.enabled ? 'off' : c.audience === 'test' ? 'test' : 'all'; }
+  function applyAudience(c, a) { c.enabled = a !== 'off'; c.audience = a === 'test' ? 'test' : 'all'; }
+  var AUD = [['off', 'Apagado'], ['test', 'Solo yo'], ['all', 'Todos']];
+  function audienceControl(current, onPick) {
+    var box = h('div', { 'class': 'aud', role: 'radiogroup', onclick: function (e) { e.stopPropagation(); } });
+    AUD.forEach(function (o) {
+      box.appendChild(h('button', { type: 'button', role: 'radio', 'aria-checked': o[0] === current ? 'true' : 'false', 'class': o[0] + (o[0] === current ? ' on' : ''), text: o[1], onclick: function (e) {
+        e.stopPropagation();
+        if (o[0] === current) return;
+        if (o[0] === 'all' && !confirm('Este widget lo van a ver todos los clientes de tu tienda. ¿Publicarlo?')) return;
+        onPick(o[0]);
+      } }));
+    });
+    return box;
+  }
+  function testUrl() {
+    var d = state.detected || {}, s = state.store || {};
+    var base = d.origin || (s.domain ? 'https://' + s.domain : '');
+    return base ? base + '/?nb_test=1' : '';
+  }
 
   /* ---------- config / borrador ---------- */
   function fullConfig(cfg) { return merge(DEF, cfg || {}); }
@@ -406,18 +431,22 @@
     if (!state.store) return noStore();
     view.innerHTML = '';
     view.appendChild(h('h1', { text: 'Widgets' }));
-    view.appendChild(h('p', { 'class': 'sub', text: 'Prendé los que quieras y tocá uno para personalizarlo. Los cambios se ven en tu tienda en hasta 2 minutos.' }));
+    view.appendChild(h('p', { 'class': 'sub', text: 'Probalos primero en "Solo yo" y, cuando te convenzan, pasalos a "Todos". Los cambios llegan a tu tienda en hasta 2 minutos.' }));
+    var tu = testUrl();
+    view.appendChild(h('div', { 'class': 'testbar' }, [
+      h('div', { style: 'flex:1;min-width:240px', html: '<b>🧪 Modo prueba</b><div class="muted" style="margin-top:3px">Los widgets en <b>Solo yo</b> se ven únicamente en el navegador donde abras este link. Tus clientes no los ven.</div>' }),
+      tu ? h('a', { 'class': 'btn', href: tu, target: '_blank', rel: 'noopener', text: 'Abrir mi tienda en modo prueba ↗' }) : h('span', { 'class': 'muted', text: 'El link aparece cuando la tienda cargue los widgets por primera vez.' })
+    ]));
     var groups = [];
     WIDGETS.forEach(function (w) { if (groups.indexOf(w.group) < 0) groups.push(w.group); });
     groups.forEach(function (g) {
       view.appendChild(h('div', { 'class': 'group-t', text: g }));
       var gal = h('div', { 'class': 'gal' });
       WIDGETS.filter(function (w) { return w.group === g; }).forEach(function (w) {
-        var on = !!(state.draft[w.key] || {}).enabled;
-        var sw = h('label', { 'class': 'sw', onclick: function (e) { e.stopPropagation(); } }, [h('input', { type: 'checkbox', checked: on, 'aria-label': 'Activar ' + w.title, onchange: function (e) {
-          var next = clone(state.saved); next[w.key] = next[w.key] || {}; next[w.key].enabled = e.target.checked;
-          saveConfig(next, true).then(function () { toast(w.title + (e.target.checked ? ' activado' : ' desactivado')); }).catch(function () { e.target.checked = !e.target.checked; });
-        } }), h('i')]);
+        var sw = audienceControl(audienceOf(state.saved[w.key]), function (a) {
+          var next = clone(state.saved); next[w.key] = next[w.key] || {}; applyAudience(next[w.key], a);
+          saveConfig(next, true).then(function () { toast(w.title + ': ' + { off: 'apagado', test: 'visible solo para vos', all: 'publicado para todos' }[a]); views.widgets(); });
+        });
         gal.appendChild(h('div', { 'class': 'wcard', role: 'button', tabindex: '0', onclick: function () { location.hash = '#/widget/' + w.key; }, onkeydown: function (e) { if (e.key === 'Enter') location.hash = '#/widget/' + w.key; } }, [
           h('div', { 'class': 'row' }, [h('div', { 'class': 'ic', text: w.icon }), sw]),
           h('b', { text: w.title }), h('p', { text: w.desc }),
@@ -438,7 +467,8 @@
       left.innerHTML = '';
       left.appendChild(h('button', { 'class': 'back', type: 'button', text: '← Todos los widgets', onclick: function () { location.hash = '#/widgets'; } }));
       left.appendChild(h('div', { 'class': 'ed-head' }, [h('div', { 'class': 'ic', text: w.icon }), h('div', { style: 'flex:1' }, [h('h1', { text: w.title, style: 'margin:0' }), h('div', { 'class': 'muted', text: w.desc })]),
-        h('label', { 'class': 'sw' }, [h('input', { type: 'checkbox', checked: !!obj.enabled, onchange: function (e) { obj.enabled = e.target.checked; onChange(); } }), h('i'), obj.enabled ? 'Activo' : 'Apagado'])]));
+        audienceControl(audienceOf(obj), function (a) { applyAudience(obj, a); onChange(); render(); })]));
+      if (audienceOf(obj) === 'test' && testUrl()) left.appendChild(h('div', { 'class': 'testbar', html: '<div style="flex:1">Solo vos lo ves. Guardá los cambios y abrí tu tienda en modo prueba para verlo funcionando de verdad.</div><a class="btn ghost small" target="_blank" rel="noopener" href="' + esc(testUrl()) + '">Abrir en modo prueba ↗</a>' }));
       if (w.key === 'popup' && state.store && !/write_coupons/.test(state.store.scope || '') && state.store.connected) {
         left.appendChild(h('div', { 'class': 'sec', html: '<span class="tag warn">Falta un permiso</span> Para crear cupones automáticos, la app necesita permiso de <b>Cupones</b>. Tocá "Reconectar" en <a href="#/setup">Instalación</a>. Mientras tanto se usa el código fijo de cada premio.' }));
       }
