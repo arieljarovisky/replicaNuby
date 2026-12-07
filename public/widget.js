@@ -386,6 +386,7 @@
       '.tw-hub{position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px var(--tw-p)}',
       /* scratch */
       '.tw-scratch{position:relative;width:280px;height:150px;margin:6px auto 16px;border-radius:calc(var(--tw-r) + 4px);overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.15);user-select:none}',
+      '.tw-scratch-cover{background:linear-gradient(135deg,#cfcfcf,#9e9e9e 50%,#d6d6d6)}',
       '.tw-scratch-prize{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#fff7e6,#ffe0b2);color:#111}',
       '.tw-scratch-prize b{font-size:30px;line-height:1.1;color:var(--tw-a)}.tw-scratch-prize span{font-size:13px;opacity:.7;margin-top:4px}',
       '.tw-scratch canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;transition:opacity .5s}',
@@ -650,7 +651,9 @@
     return postJSON('/api/lead', data);
   }
   function scratchCard(prizeHTML, onReveal) {
-    var wrap = el('div', { 'class': 'tw-scratch' }, [el('div', { 'class': 'tw-scratch-prize', html: prizeHTML })]);
+    // El premio arranca oculto y la tarjeta ya es plateada: así no se ve ni un instante antes de que la capa para raspar esté dibujada
+    var prizeEl = el('div', { 'class': 'tw-scratch-prize', html: prizeHTML, style: 'visibility:hidden' });
+    var wrap = el('div', { 'class': 'tw-scratch tw-scratch-cover' }, [prizeEl]);
     var cv = el('canvas');
     wrap.appendChild(cv);
     var done = false;
@@ -664,6 +667,7 @@
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = 'bold 18px ' + STYLE.font; ctx.textAlign = 'center';
       ctx.fillText('🪙 Raspá acá', w / 2, h / 2 + 6);
+      prizeEl.style.visibility = '';
       ctx.globalCompositeOperation = 'destination-out';
       var drawing = false, moves = 0, last = null;
       function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
