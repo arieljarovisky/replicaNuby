@@ -131,4 +131,51 @@ async function summaries(store, ids) {
   return Object.fromEntries(rows.map((r) => [r.id, { n: r.n, avg: r.avg }]));
 }
 
-module.exports = { migrate, importReviews, productReviews, summaries, relativeToDate, splitVariant };
+const STOP = new Set(['lupo', 'de', 'del', 'sin', 'con', 'para', 'y', 'x', 's', 'c', 'la', 'el', 'en', 'art', 'pack', 'mujer', 'hombre', 'unisex', 'nuevo', 'nueva', 'original']);
+function tokens(s) {
+  return norm(s).split(' ').filter((t) => t && !STOP.has(t)).map((t) => t.replace(/s$/, ''));
+}
+async function productList(store) {
+  const out = [];
+  for (let page = 1; page <= 15; page++) {
+    let list;
+    try { list = await tn.get(store, `/products?per_page=200&page=${page}&fields=id,name`); } catch (e) { break; }
+    if (!Array.isArray(list) || !list.length) break;
+    list.forEach((p) => { const n = typeof p.name === 'object' ? (p.name.es || Object.values(p.name)[0]) : p.name; if (n) out.push({ id: p.id, name: n, toks: tokens(n) }); });
+    if (list.length < 200) break;
+  }
+  return out;
+}
+/** Elige el producto más parecido por palabras en común; los números de artículo pesan más. */
+function bestMatch(name, products) {
+  const a = tokens(name);
+  if (!a.length) return null;
+  const nums = a.filter((t) => /\d{3,}/.test(t));
+  let best = null, second = 0;
+  for (const p of products) {
+    const set = new Set(p.toks);
+    let hit = 0;
+    a.forEach((t) => { if (set.has(t) || p.toks.some((x) => x.length > 4 && t.length > 4 && (x.startsWith(t) || t.startsWith(x)))) hit++; });
+    let score = hit / a.length;
+    if (nums.length && nums.some((nn) => p.toks.some((x) => x.includes(nn)))) score += 0.5;
+    if (!best || score > best.score) { second = best ? best.score : 0; best = { id: p.id, name: p.name, score }; }
+    else if (score > second) second = score;
+  }
+  return best && best.score >= 0.7 && best.score - second >= 0.15 ? best : null;
+}
+async function rematch(store, dryRun) {
+  const products = await productList(store);
+  if (!products.length) return { error: 'No pude leer los productos de la tienda' };
+  const { rows } = await query(`SELECT product_name, count(*)::int AS n FROM reviews WHERE store_id=$1 AND product_id IS NULL AND product_name IS NOT NULL GROUP BY 1 ORDER BY 2 DESC`, [store.id]);
+  const matched = [], unmatched = [];
+  for (const r of rows) {
+    const m = bestMatch(r.product_name, products);
+    if (m) {
+      matched.push({ from: r.product_name, to: m.name, n: r.n });
+      if (!dryRun) await query('UPDATE reviews SET product_id=$3 WHERE store_id=$1 AND product_id IS NULL AND product_name=$2', [store.id, r.product_name, m.id]);
+    } else unmatched.push({ name: r.product_name, n: r.n });
+  }
+  return { products: products.length, matched, unmatched, reviewsMatched: matched.reduce((a, x) => a + x.n, 0), reviewsUnmatched: unmatched.reduce((a, x) => a + x.n, 0) };
+}
+
+module.exports = { rematch, bestMatch, tokens, migrate, importReviews, productReviews, summaries, relativeToDate, splitVariant };

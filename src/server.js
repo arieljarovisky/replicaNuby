@@ -595,6 +595,12 @@ admin.delete('/stores/:id/reviews/:rid', asyncH(async (req, res) => {
   res.json({ ok: true });
 }));
 
+admin.post('/stores/:id/reviews/rematch', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.status(400).json({ error: 'Conectá la tienda primero' });
+  res.json(await reviews.rematch(s, !!req.body.dryRun));
+}));
+
 admin.post('/stores/:id/reviews/import', express.json({ limit: '5mb' }), asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   if (!Array.isArray(req.body.items)) return res.status(400).json({ error: 'Falta la lista de reseñas' });
