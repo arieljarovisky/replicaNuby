@@ -217,4 +217,19 @@ async function productTags(store) {
   });
 }
 
-module.exports = { handleLead, createCoupon, liveViewers, recentSales, products, productTags, DEFAULT_PRIZES };
+async function productNames(store) {
+  if (!store.access_token) return {};
+  return cached(`names:${store.id}`, 60 * 60000, async () => {
+    const map = {};
+    for (let page = 1; page <= 10; page++) {
+      let list;
+      try { list = await tn.get(store, `/products?per_page=200&page=${page}&fields=id,name`); } catch (e) { break; }
+      if (!Array.isArray(list) || !list.length) break;
+      list.forEach((p) => { map[p.id] = tn.pickLang(p.name); });
+      if (list.length < 200) break;
+    }
+    return map;
+  });
+}
+
+module.exports = { handleLead, createCoupon, liveViewers, recentSales, products, productTags, productNames, DEFAULT_PRIZES };

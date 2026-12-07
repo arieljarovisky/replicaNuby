@@ -90,6 +90,7 @@ async function migrate() {
     CREATE INDEX IF NOT EXISTS carts_status ON abandoned_carts (store_id, status);
 
     ALTER TABLE stores ADD COLUMN IF NOT EXISTS detected_style JSONB;
+    ALTER TABLE stores ADD COLUMN IF NOT EXISTS bundle_promotion_id TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS variant TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS mode TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS prize_index INT;

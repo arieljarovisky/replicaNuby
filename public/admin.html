@@ -248,6 +248,25 @@
     { key: 'stickyCart', icon: '📌', title: 'Barra de acción', group: 'Página de producto', page: 'product',
       desc: 'Barra fija abajo con foto, precio y "Agregar al carrito" mientras el cliente baja.',
       sections: [{ t: 'Barra', fields: [{ k: 'buttonText', l: 'Texto del botón', t: 'text', full: 1 }, { k: 'showOnMobile', l: 'En celular', t: 'bool' }, { k: 'showOnDesktop', l: 'En computadora', t: 'bool' }] }] },
+    { key: 'bundle', icon: '📦', title: 'Promo por cantidad', group: 'Página de producto', page: 'product',
+      desc: 'Opciones "Lleva 1 / Lleva 2 −10% / Lleva 3 −15%" con talle y color por unidad. El descuento se cobra en el carrito.',
+      sections: [
+        { t: 'Opciones', d: 'Cada fila es una opción. La de 1 unidad va sin descuento.', fields: [
+          { k: 'tiers', t: 'rows', full: 1, add: { qty: 4, pct: 20, label: 'Lleva 4', sub: 'Ahorrá 20%', tag: '' }, cols: [
+            { k: 'qty', l: 'Unidades', t: 'number', w: '.6fr' }, { k: 'pct', l: '% de descuento', t: 'number', w: '.7fr' },
+            { k: 'label', l: 'Título', t: 'text', w: '1fr' }, { k: 'sub', l: 'Subtítulo', t: 'text', w: '1fr' }, { k: 'tag', l: 'Etiqueta (ej. MÁS VENDIDO)', t: 'text', w: '1fr' }] },
+          { k: 'defaultQty', l: 'Opción marcada al entrar (unidades)', t: 'number' }, { k: 'title', l: 'Título arriba de las opciones (opcional)', t: 'text' }] },
+        { t: 'En qué productos', fields: [
+          { k: 'scope', l: 'Mostrar en', t: 'select', o: [['products', 'Los productos que elijo'], ['all', 'Todos los productos'], ['tag', 'Productos con una etiqueta'], ['keyword', 'Productos cuyo nombre contiene…']], full: 1 },
+          { k: 'value', l: 'Etiqueta o palabra', t: 'text', when: ['scope', ['tag', 'keyword']] },
+          { k: 'products', t: 'rows', full: 1, when: ['scope', 'products'], add: { productId: '' }, cols: [{ k: 'productId', l: 'Producto', t: 'product', w: '1fr' }] }] },
+        { t: 'Colores', fields: [
+          { k: 'selectedBg', l: 'Fondo de la opción elegida', t: 'color' }, { k: 'selectedBorder', l: 'Borde de la opción elegida', t: 'color' },
+          { k: 'badgeBg', l: 'Fondo del % de descuento', t: 'color' }, { k: 'badgeColor', l: 'Texto del % de descuento', t: 'color' }] },
+        { t: 'Cobrar el descuento en el carrito', d: 'Con esto activado, Tiendanube descuenta el % al llevar esas unidades del mismo producto (pueden ser distintos talles y colores). Nunca se suma con el descuento de otra app, así que no hay doble descuento con Nuby. Activalo cuando pauses el "Bundle de cantidad" de Nuby.', fields: [
+          { k: 'applyDiscount', l: 'Cobrar el descuento en el carrito', t: 'bool', full: 1 },
+          { k: 'discountText', l: 'Nombre del descuento en el carrito', t: 'text', full: 1 }] }
+      ] },
     { key: 'sizeChart', icon: '📏', title: 'Tabla de talles', group: 'Página de producto', page: 'product',
       desc: 'Botón que abre tu tabla de talles (tabla o imagen), distinta por tipo de producto.', custom: 'size' },
     { key: 'tabs', icon: '🗂️', title: 'Pestañas', group: 'Página de producto', page: 'product',
@@ -416,7 +435,7 @@
     if (chances) { box.appendChild(chances); showChances(); }
     return box;
   }
-  function visible(f, obj) { if (!f.when) return true; var v = getPath(obj, f.when[0]); return f.when[1] === true ? !!v : v === f.when[1]; }
+  function visible(f, obj) { if (!f.when) return true; var v = getPath(obj, f.when[0]); return f.when[1] === true ? !!v : Array.isArray(f.when[1]) ? f.when[1].indexOf(v) > -1 : v === f.when[1]; }
 
   /* ---------- vista previa ---------- */
   var preview = { page: 'product', device: 'desktop', open: '', key: null, frame: null };

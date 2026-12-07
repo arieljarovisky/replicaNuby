@@ -8,6 +8,7 @@ const jobs = require('./jobs');
 const msg = require('./messaging');
 const sf = require('./storefront');
 const reviews = require('./reviews');
+const bundles = require('./bundles');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -138,6 +139,23 @@ app.post('/webhooks/:kind', express.raw({ type: '*/*', limit: '1mb' }), asyncH(a
 const smallJson = express.json({ limit: '200kb' });
 app.use((req, res, next) => (/\/reviews\/import$|\/media\/upload$/.test(req.path) ? next() : smallJson(req, res, next)));
 app.use(express.text({ type: 'text/plain', limit: '200kb' }));
+
+/* ------------------------------------------------------------------ */
+/* Promos por cantidad: Tiendanube nos manda el carrito en cada cambio   */
+/* ------------------------------------------------------------------ */
+const bundleLog = [];
+app.post('/discounts/callback', asyncH(async (req, res) => {
+  const t0 = Date.now();
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const s = await getStore(body.store_id);
+  if (!s || s.uninstalled_at || !s.access_token) return res.sendStatus(310); // tienda sin la app
+  let out = null, error = null;
+  try { out = await bundles.evaluate(s, body); } catch (e) { error = e.message; }
+  bundleLog.unshift({ at: new Date().toISOString(), ms: Date.now() - t0, tier: body.execution_tier, items: (body.products || []).map((p) => `${p.product_id}x${p.quantity}`).join(' '), commands: out ? out.commands.map((c) => c.command + ':' + ((c.specs && c.specs.line_items) || c.line_items || []).length).join(' ') : 'nada', error });
+  bundleLog.length = Math.min(bundleLog.length, 30);
+  if (!out) return res.sendStatus(204);
+  res.json(out);
+}));
 
 /* ------------------------------------------------------------------ */
 /* Instalación (OAuth)                                                 */
@@ -419,9 +437,26 @@ admin.put('/stores/:id/config', asyncH(async (req, res) => {
   if (cfg.abandoned && cfg.abandoned.enabled) {
     cfg.abandoned.enabledAt = prev.enabled && prev.enabledAt ? prev.enabledAt : new Date().toISOString();
   }
+  // Para cobrar la promo por cantidad hace falta la promoción conectada en Tiendanube
+  if (cfg.bundle && cfg.bundle.enabled && cfg.bundle.applyDiscount && !s.bundle_promotion_id) {
+    try { await bundles.connect(s, baseUrl(req)); }
+    catch (e) { return res.status(400).json({ error: 'No pude conectar la promo con el carrito de Tiendanube: ' + e.message }); }
+  }
   await query('UPDATE stores SET config=$2 WHERE id=$1', [s.id, JSON.stringify(cfg)]);
   storeCache.delete(String(s.id));
   res.json({ ok: true, config: cfg });
+}));
+
+admin.get('/stores/:id/bundle', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  res.json({ promotionId: s.bundle_promotion_id || null, log: bundleLog.slice(0, 15) });
+}));
+
+admin.post('/stores/:id/bundle/connect', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  try { res.json({ ok: true, promotionId: await bundles.connect(s, baseUrl(req)) }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+  storeCache.delete(String(s.id));
 }));
 
 function range(req) {

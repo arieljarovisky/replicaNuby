@@ -52,6 +52,7 @@
     '<form class="js-product-form" onsubmit="event.preventDefault()">' +
     '<label>Talle</label><select class="js-variation-option" name="variation[0]"><option>S</option><option selected>M</option><option>L</option></select>' +
     '<label>Color</label><select class="js-variation-option" name="variation[1]"><option>Natural</option><option>Negro</option></select>' +
+    '<input type="number" name="quantity" value="1" class="js-quantity-input">' +
     '<input type="submit" class="js-addtocart" value="Agregar al carrito"></form>' +
     '<div class="js-product-description"><p>Faja de microfibra con cierre frontal y breteles regulables. Ideal para uso diario o post operatorio.</p></div>' +
     '</div></div>' + cards;
@@ -73,9 +74,9 @@
     window.LS = d.page === 'home' ? {} : {
       product: { id: 999, name: 'Faja modeladora de ejemplo', tags: ['nuevo'] },
       variants: [
-        { id: 1, option0: 'S', option1: 'Natural', stock: 12 }, { id: 2, option0: 'M', option1: 'Natural', stock: 3 },
-        { id: 3, option0: 'L', option1: 'Natural', stock: 0 }, { id: 4, option0: 'S', option1: 'Negro', stock: null },
-        { id: 5, option0: 'M', option1: 'Negro', stock: 1 }, { id: 6, option0: 'L', option1: 'Negro', stock: 20 }
+        { id: 1, option0: 'S', option1: 'Natural', stock: 12, price_number: 107109 }, { id: 2, option0: 'M', option1: 'Natural', stock: 3, price_number: 107109 },
+        { id: 3, option0: 'L', option1: 'Natural', stock: 0, price_number: 107109 }, { id: 4, option0: 'S', option1: 'Negro', stock: null, price_number: 107109 },
+        { id: 5, option0: 'M', option1: 'Negro', stock: 1, price_number: 107109 }, { id: 6, option0: 'L', option1: 'Negro', stock: 20, price_number: 107109 }
       ]
     };
     window.TW_PREVIEW = true;
