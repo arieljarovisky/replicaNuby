@@ -1576,6 +1576,9 @@
       var qg = qtyInput.closest('.js-quantity, .form-quantity, .quantity, .form-group');
       var qh = hide(qg && form.contains(qg) ? qg : qtyInput);
       if (!anchor) anchor = qh;
+      // Si el tema arma cantidad + botón en columnas, el botón pasa a ocupar todo el ancho
+      var qp = qh && qh.parentElement;
+      if (qp && getComputedStyle(qp).display.indexOf('grid') > -1) qp.style.gridTemplateColumns = '1fr';
     }
 
     function findVariant(vals) {
