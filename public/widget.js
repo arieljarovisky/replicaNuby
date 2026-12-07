@@ -1576,8 +1576,16 @@
       var qg = qtyInput.closest('.js-quantity') || qtyInput.closest('.form-quantity, .quantity, .form-group');
       var qh = hide(qg && form.contains(qg) ? qg : qtyInput);
       if (!anchor) anchor = qh;
+      // Subimos ocultando los contenedores que quedaron vacíos, hasta la fila del botón
+      var qn = qh;
+      while (qn && qn.parentElement && qn.parentElement !== form && !qn.parentElement.contains(btn)) {
+        var par = qn.parentElement;
+        var still = [].some.call(par.children, function (c) { return !c.hasAttribute('data-tw-hidden') && getComputedStyle(c).display !== 'none'; });
+        if (still || !hide(par)) break;
+        qn = par;
+      }
       // Si el tema arma cantidad + botón en columnas, el botón pasa a ocupar todo el ancho
-      var qp = qh && qh.parentElement;
+      var qp = qn && qn.parentElement;
       if (qp && getComputedStyle(qp).display.indexOf('grid') > -1) qp.style.gridTemplateColumns = '1fr';
     }
 
