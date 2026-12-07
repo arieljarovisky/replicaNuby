@@ -1502,6 +1502,21 @@
       onclick: function () { a.href = href(); emit('whatsapp_click', null); } });
     var wrap = root(el('div', { 'class': 'tw-wa ' + cfg.position }, [a, cfg.tooltip ? el('span', { 'class': 'tw-wa-tip', text: cfg.tooltip }) : null]));
     wrap.style.bottom = cfg.bottomOffset + 'px';
+    // Ocultamos otros botones flotantes de WhatsApp (el del tema u otra app) para que no queden dos
+    function hideOthers() {
+      $$('a[href*="wa.me"], a[href*="whatsapp.com"], [class*="whatsapp" i], [id*="whatsapp" i]').forEach(function (n) {
+        if (n.closest('.tw-root')) return;
+        for (var f = n, i = 0; f && f !== document.body && i < 8; f = f.parentElement, i++) {
+          if (getComputedStyle(f).position === 'fixed') { f.style.setProperty('display', 'none', 'important'); f.setAttribute('data-tw-hidden-wa', ''); return; }
+        }
+      });
+    }
+    hideOthers();
+    var hideT = null;
+    try {
+      new MutationObserver(function () { if (!hideT) hideT = setTimeout(function () { hideT = null; hideOthers(); }, 300); })
+        .observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
     if (cfg.position === C.recentSales.position) C.recentSales.position = cfg.position === 'right' ? 'left' : 'right';
     if (cfg.position === 'left' && C.popup.launcher) { var st = el('style', { text: '.tw-launch{left:auto;right:16px}' }); document.head.appendChild(st); }
   }
