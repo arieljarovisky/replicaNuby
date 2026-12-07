@@ -597,9 +597,25 @@
     }
     box.appendChild(sec);
     var opts = Object.keys(obj.charts).map(function (k) { return [k, obj.charts[k].title || k]; });
-    var as = h('div', { 'class': 'sec' }, [h('h3', { text: '¿En qué productos va cada tabla?' }), h('p', { 'class': 'muted', text: 'Si el nombre del producto contiene la palabra, se muestra esa tabla.' })]);
+    var as = h('div', { 'class': 'sec' }, [h('h3', { text: '¿En qué productos va cada tabla?' }), h('p', { 'class': 'muted', text: 'Primero se busca el producto elegido, después la palabra en el nombre y por último la categoría.' })]);
     if (opts.length) {
+      obj.byProduct = obj.byProduct || Object.keys(obj.byProductId || {}).map(function (pid) { return { productId: pid, chart: obj.byProductId[pid] }; });
+      as.appendChild(h('div', { 'class': 'muted', style: 'margin:4px 0 6px;font-weight:600', text: 'Productos puntuales' }));
+      as.appendChild(rowsEl({ cols: [{ k: 'productId', l: 'Producto', t: 'product', w: '1.4fr' }, { k: 'chart', l: 'Mostrar la tabla', t: 'select', o: opts, w: '1fr' }], add: { productId: '', chart: opts[0][0] } }, obj.byProduct, function (v) {
+        obj.byProduct = v; obj.byProductId = {}; v.forEach(function (r) { if (r.productId) obj.byProductId[r.productId] = r.chart; }); onChange();
+      }, rerender));
+      as.appendChild(h('div', { 'class': 'muted', style: 'margin:14px 0 6px;font-weight:600', text: 'Por palabra en el nombre' }));
       as.appendChild(rowsEl({ cols: [{ k: 'match', l: 'El nombre contiene', t: 'text', w: '1fr' }, { k: 'chart', l: 'Mostrar la tabla', t: 'select', o: opts, w: '1fr' }], add: { match: '', chart: opts[0][0] } }, obj.byKeyword, function (v) { obj.byKeyword = v; onChange(); }, rerender));
+      as.appendChild(h('div', { 'class': 'muted', style: 'margin:14px 0 6px;font-weight:600', text: 'Por categoría' }));
+      obj.byCategory = obj.byCategory || [];
+      if (!state.categories) {
+        state.categories = [];
+        api('/stores/' + state.store.id + '/categories').then(function (c) { state.categories = c || []; rerender(); }, function () {});
+      }
+      var catOpts = state.categories.map(function (c) { return [c.id, c.name]; });
+      obj.byCategory.forEach(function (r) { if (r.category && !catOpts.some(function (o) { return o[0] === String(r.category); })) catOpts.push([String(r.category), r.categoryName || r.category]); });
+      if (catOpts.length) as.appendChild(rowsEl({ cols: [{ k: 'category', l: 'Categoría', t: 'select', o: catOpts, w: '1.4fr' }, { k: 'chart', l: 'Mostrar la tabla', t: 'select', o: opts, w: '1fr' }], add: { category: catOpts[0][0], chart: opts[0][0] } }, obj.byCategory, function (v) { obj.byCategory = v; onChange(); }, rerender));
+      else as.appendChild(h('div', { 'class': 'muted', text: 'Cargando categorías…' }));
       as.appendChild(h('div', { 'class': 'fields', style: 'margin-top:14px' }, [fieldEl({ k: 'defaultChart', l: 'Si no coincide ninguna', t: 'select', o: [['', 'No mostrar tabla']].concat(opts) }, obj, onChange)]));
     } else as.appendChild(h('div', { 'class': 'muted', text: 'Primero creá una tabla.' }));
     box.appendChild(as);

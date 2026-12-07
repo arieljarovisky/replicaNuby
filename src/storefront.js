@@ -232,4 +232,38 @@ async function productNames(store) {
   });
 }
 
-module.exports = { handleLead, createCoupon, liveViewers, recentSales, products, productTags, productNames, DEFAULT_PRIZES };
+// Categorías de cada producto: { productId: [categoryId, …] }
+async function productCategories(store) {
+  if (!store.access_token) return {};
+  return cached(`pcats:${store.id}`, 60 * 60000, async () => {
+    const map = {};
+    for (let page = 1; page <= 10; page++) {
+      let list;
+      try { list = await tn.get(store, `/products?per_page=200&page=${page}&fields=id,categories`); } catch (e) { break; }
+      if (!Array.isArray(list) || !list.length) break;
+      list.forEach((p) => { map[p.id] = (p.categories || []).map((c) => String(c.id)); });
+      if (list.length < 200) break;
+    }
+    return map;
+  });
+}
+
+// Lista de categorías con su ruta completa ("Damas > Bombachas")
+async function categories(store) {
+  if (!store.access_token) return [];
+  return cached(`cats:${store.id}`, 60 * 60000, async () => {
+    const all = [];
+    for (let page = 1; page <= 5; page++) {
+      let list;
+      try { list = await tn.get(store, `/categories?per_page=200&page=${page}&fields=id,name,parent`); } catch (e) { break; }
+      if (!Array.isArray(list) || !list.length) break;
+      all.push(...list);
+      if (list.length < 200) break;
+    }
+    const byId = {}; all.forEach((c) => { byId[c.id] = c; });
+    const path = (c, d = 0) => (c.parent && byId[c.parent] && d < 5 ? path(byId[c.parent], d + 1) + ' > ' : '') + tn.pickLang(c.name);
+    return all.map((c) => ({ id: String(c.id), name: path(c) })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  });
+}
+
+module.exports = { handleLead, createCoupon, liveViewers, recentSales, products, productTags, productNames, productCategories, categories, DEFAULT_PRIZES };

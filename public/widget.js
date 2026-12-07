@@ -984,6 +984,7 @@
       var name = productName().toLowerCase();
       (cfg.byKeyword || []).some(function (k) { if (k.match && name.indexOf(String(k.match).toLowerCase()) > -1) { key = k.chart; return true; } });
     }
+    if (!key) key = (cfg.byProductCategory || {})[productId()];
     key = key || cfg.defaultChart;
     var chart = key && (cfg.charts || {})[key];
     if (!chart) return;

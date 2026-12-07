@@ -218,6 +218,16 @@ app.get('/w/:storeId.js', asyncH(async (req, res) => {
     const { whatsappTemplate, emailSubject, emailBody, emailColor, ...pub } = cfg.restock;
     cfg.restock = pub;
   }
+  // Tablas de talles por categoría: se resuelve aquí qué tabla le toca a cada producto
+  const byCat = cfg.sizeChart && Array.isArray(cfg.sizeChart.byCategory) ? cfg.sizeChart.byCategory.filter((r) => r && r.category && r.chart) : [];
+  if (byCat.length) {
+    const pc = await Promise.race([sf.productCategories(store).catch(() => ({})), new Promise((r) => setTimeout(() => r(null), 1500))]);
+    if (pc) {
+      const map = {};
+      Object.keys(pc).forEach((pid) => { const r = byCat.find((x) => pc[pid].indexOf(String(x.category)) > -1); if (r) map[pid] = r.chart; });
+      cfg.sizeChart = { ...cfg.sizeChart, byProductCategory: map };
+    }
+  }
   const boot = `window.TW_SERVER=${JSON.stringify({ api: baseUrl(req), store: String(store.id) })};` +
     `window.TW_REMOTE_CONFIG=${JSON.stringify(cfg).replace(/</g, '\\u003c')};\n`;
   res.set('Cache-Control', 'public, max-age=120');
@@ -648,6 +658,11 @@ admin.post('/stores/:id/reviews/rematch', asyncH(async (req, res) => {
 }));
 
 const productCache = new Map();
+admin.get('/stores/:id/categories', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  res.json(await sf.categories(s));
+}));
+
 admin.get('/stores/:id/products', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   if (!s.access_token) return res.json([]);
