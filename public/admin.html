@@ -119,6 +119,7 @@
       <a href="#/dashboard" data-v="dashboard"><span>📊</span>Inicio</a>
       <a href="#/widgets" data-v="widgets"><span>🧩</span>Widgets</a>
       <a href="#/style" data-v="style"><span>🎨</span>Estilo</a>
+      <a href="#/reviews" data-v="reviews"><span>⭐</span>Reseñas</a>
       <a href="#/leads" data-v="leads"><span>✉️</span>Leads y cupones</a>
       <a href="#/restock" data-v="restock"><span>🔔</span>Avisos de stock</a>
       <a href="#/carts" data-v="carts"><span>🛒</span>Carritos abandonados</a>
@@ -241,6 +242,9 @@
         { t: 'Botón y formulario', fields: [{ k: 'channels', l: 'Pedir', t: 'select', o: [['both', 'Email y WhatsApp'], ['email', 'Solo email'], ['whatsapp', 'Solo WhatsApp']] }, { k: 'buttonText', l: 'Texto del botón', t: 'text' }, { k: 'title', l: 'Título', t: 'text' }, { k: 'submitText', l: 'Botón del formulario', t: 'text' }, { k: 'subtitle', l: 'Subtítulo', t: 'text', full: 1 }, { k: 'successText', l: 'Confirmación', t: 'text', full: 1 }] },
         { t: 'Mensaje cuando vuelve el stock', d: 'Variables: {product} {variant} {url} {store}', fields: [{ k: 'emailSubject', l: 'Asunto del email', t: 'text', def: '¡{product} volvió a estar disponible!' }, { k: 'emailColor', l: 'Color del botón del email', t: 'color', def: '#111111' }, { k: 'emailBody', l: 'Texto del email', t: 'textarea', full: 1, def: 'Hola! {product} {variant} ya tiene stock de nuevo. Como hay pocas unidades, te avisamos primero.' }, { k: 'whatsappTemplate.name', l: 'Plantilla de WhatsApp', t: 'text', help: 'Nombre de la plantilla aprobada en Meta' }, { k: 'whatsappTemplate.language', l: 'Idioma', t: 'text', def: 'es_AR' }, { k: 'whatsappTemplate.params', l: 'Variables de la plantilla, en orden', t: 'list', full: 1, def: ['{product}', '{url}'] }] }
       ] },
+    { key: 'reviews', icon: '⭐', title: 'Reseñas', group: 'Página de producto', page: 'product',
+      desc: 'Estrellas y opiniones en la página de producto y en los listados. Se moderan en la sección Reseñas.',
+      sections: [{ t: 'Reseñas', fields: [{ k: 'title', l: 'Título de la sección', t: 'text', full: 1 }, { k: 'underTitle', l: 'Estrellas debajo del nombre del producto', t: 'bool' }, { k: 'onCards', l: 'Estrellas en los listados', t: 'bool' }, { k: 'perPage', l: 'Opiniones por página', t: 'number' }] }] },
     { key: 'stickyCart', icon: '📌', title: 'Barra de acción', group: 'Página de producto', page: 'product',
       desc: 'Barra fija abajo con foto, precio y "Agregar al carrito" mientras el cliente baja.',
       sections: [{ t: 'Barra', fields: [{ k: 'buttonText', l: 'Texto del botón', t: 'text', full: 1 }, { k: 'showOnMobile', l: 'En celular', t: 'bool' }, { k: 'showOnDesktop', l: 'En computadora', t: 'bool' }] }] },
@@ -634,6 +638,78 @@
       }).catch(function (e) { document.getElementById('dash').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
     }
     document.getElementById('from').onchange = load; document.getElementById('to').onchange = load;
+    load();
+  };
+
+  views.reviews = function () {
+    if (!state.store) return noStore();
+    var filter = sessionStorage.getItem('nb_rvf') || '';
+    view.innerHTML = '';
+    view.appendChild(h('div', { 'class': 'row' }, [h('div', {}, [h('h1', { text: 'Reseñas' }), h('p', { 'class': 'sub', text: 'Moderá las opiniones de tus clientes y respondelas. Para mostrarlas en la tienda, activá el widget "Reseñas".' })]), h('span', { 'class': 'sp' }),
+      h('label', { 'class': 'btn ghost', style: 'cursor:pointer' }, ['Importar CSV', h('input', { type: 'file', accept: '.csv,.json', style: 'display:none', onchange: importFile })])]));
+    var stats = h('div', { 'class': 'kpis' });
+    var tabs = h('div', { 'class': 'row', style: 'margin-bottom:12px' });
+    var search = h('input', { placeholder: 'Buscar por cliente, texto o producto', style: 'max-width:320px', onkeydown: function (e) { if (e.key === 'Enter') load(); } });
+    var list = h('div', { 'class': 'card tbl', html: '<div class="empty">Cargando…</div>' });
+    view.appendChild(stats); view.appendChild(tabs); view.appendChild(list);
+    [['', 'Todas'], ['published', 'Publicadas'], ['pending', 'Pendientes'], ['rejected', 'Rechazadas']].forEach(function (t) {
+      tabs.appendChild(h('button', { type: 'button', 'class': 'btn small' + (t[0] === filter ? '' : ' ghost'), text: t[1], onclick: function () { sessionStorage.setItem('nb_rvf', t[0]); views.reviews(); } }));
+    });
+    tabs.appendChild(h('span', { 'class': 'sp' })); tabs.appendChild(search);
+    function stars(n) { var s2 = ''; for (var i = 1; i <= 5; i++) s2 += i <= n ? '★' : '☆'; return '<span style="color:#f5b301;letter-spacing:1px">' + s2 + '</span>'; }
+    function act(id, body) { return api('/stores/' + state.store.id + '/reviews/' + id, { method: 'PATCH', body: body }).then(function () { toast('Guardado'); load(); }, function (e) { toast(e.message); }); }
+    function load() {
+      api('/stores/' + state.store.id + '/reviews?status=' + filter + '&q=' + encodeURIComponent(search.value)).then(function (r) {
+        var c = { published: 0, pending: 0, rejected: 0 }, avg = 0, unmatched = 0, tot = 0;
+        r.counts.forEach(function (x) { c[x.status] = x.n; if (x.status === 'published') avg = x.avg; unmatched += x.unmatched; tot += x.n; });
+        stats.innerHTML = '<div class="kpi"><span>Publicadas</span><b>' + n(c.published) + '</b><small>promedio ' + (avg || 0).toLocaleString('es-AR') + ' ★</small></div><div class="kpi"><span>Pendientes</span><b>' + n(c.pending) + '</b></div><div class="kpi"><span>Rechazadas</span><b>' + n(c.rejected) + '</b></div>' +
+          (unmatched ? '<div class="kpi"><span>Sin producto asignado</span><b>' + n(unmatched) + '</b><small>No se muestran hasta asignarles un producto</small></div>' : '');
+        list.innerHTML = '';
+        if (!r.items.length) { list.innerHTML = '<div class="empty">' + (tot ? 'No hay reseñas con este filtro.' : 'Todavía no hay reseñas. Importalas con "Importar CSV".') + '</div>'; return; }
+        r.items.forEach(function (rv) {
+          var tag = { published: ['ok', 'Publicada'], pending: ['warn', 'Pendiente'], rejected: ['bad', 'Rechazada'] }[rv.status] || ['', rv.status];
+          var row = h('div', { style: 'padding:14px 4px;border-bottom:1px solid var(--line)' });
+          row.innerHTML = '<div class="row"><b>' + esc(rv.author) + '</b>' + stars(rv.rating) + (rv.verified ? '<span class="tag ok">Verificada</span>' : '') + '<span class="tag ' + tag[0] + '">' + tag[1] + '</span><span class="sp"></span><span class="muted">' + dt(rv.created_at) + ' · ' + esc(rv.source) + '</span></div>' +
+            '<div style="margin:6px 0;white-space:pre-line">' + esc(rv.body || '') + '</div><div class="muted" style="font-size:13px">' + (rv.product_id ? '🛍 ' : '<span class="tag warn">Sin producto</span> ') + esc(rv.product_name || '') + (rv.variant ? ' (' + esc(rv.variant) + ')' : '') + '</div>' +
+            (rv.reply ? '<div style="margin-top:6px;padding:8px 10px;background:var(--soft);border-radius:8px;font-size:13px"><b>Tu respuesta:</b> ' + esc(rv.reply) + '</div>' : '');
+          var btns = h('div', { 'class': 'row', style: 'margin-top:8px' });
+          if (rv.status !== 'published') btns.appendChild(h('button', { 'class': 'btn small', type: 'button', text: 'Publicar', onclick: function () { act(rv.id, { status: 'published' }); } }));
+          if (rv.status !== 'rejected') btns.appendChild(h('button', { 'class': 'btn ghost small', type: 'button', text: 'Rechazar', onclick: function () { act(rv.id, { status: 'rejected' }); } }));
+          btns.appendChild(h('button', { 'class': 'btn ghost small', type: 'button', text: rv.reply ? 'Editar respuesta' : 'Responder', onclick: function () { var t = prompt('Respuesta pública de la tienda:', rv.reply || ''); if (t !== null) act(rv.id, { reply: t }); } }));
+          if (!rv.product_id) btns.appendChild(h('button', { 'class': 'btn ghost small', type: 'button', text: 'Asignar producto', onclick: function () { var t = prompt('ID del producto en Tiendanube (lo ves en la URL al editarlo):'); if (t) act(rv.id, { product_id: t.trim() }); } }));
+          btns.appendChild(h('button', { 'class': 'btn ghost small', type: 'button', text: 'Borrar', onclick: function () { if (confirm('¿Borrar esta reseña?')) api('/stores/' + state.store.id + '/reviews/' + rv.id, { method: 'DELETE' }).then(load); } }));
+          row.appendChild(btns);
+          list.appendChild(row);
+        });
+      }).catch(function (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    }
+    function parseCSV(text) {
+      var rows = [], row = [], cur = '', q = false;
+      for (var i = 0; i < text.length; i++) {
+        var ch = text[i];
+        if (q) { if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+        else if (ch === '"') q = true; else if (ch === ',' || ch === ';') { row.push(cur); cur = ''; }
+        else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+        else cur += ch;
+      }
+      if (cur || row.length) { row.push(cur); rows.push(row); }
+      var head = (rows.shift() || []).map(function (x) { return x.trim().toLowerCase(); });
+      var col = function (names) { for (var j = 0; j < names.length; j++) { var k = head.indexOf(names[j]); if (k > -1) return k; } return -1; };
+      var ci = { name: col(['autor', 'nombre', 'author', 'name']), rating: col(['estrellas', 'rating', 'calificacion', 'calificación']), text: col(['texto', 'reseña', 'comentario', 'body', 'text']), product: col(['producto', 'product']), date: col(['fecha', 'date']) };
+      return rows.filter(function (r) { return r.length > 1; }).map(function (r) { return { name: r[ci.name], rating: Number(r[ci.rating]), text: r[ci.text], product: r[ci.product], date: ci.date > -1 ? r[ci.date] : null, status: 'Publicada' }; });
+    }
+    function importFile(e) {
+      var f = e.target.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var items;
+        try { items = /\.json$/i.test(f.name) ? JSON.parse(rd.result) : parseCSV(rd.result); } catch (x) { return toast('No pude leer el archivo'); }
+        if (!Array.isArray(items) || !items.length) return toast('El archivo no tiene reseñas');
+        if (!confirm('¿Importar ' + items.length + ' reseñas?')) return;
+        api('/stores/' + state.store.id + '/reviews/import', { method: 'POST', body: { items: items, source: 'csv' } }).then(function (r) { alert('Importadas: ' + r.inserted + ' de ' + r.received + '\nCon producto asignado: ' + r.matched + (r.unmatched.length ? '\nSin producto encontrado: ' + r.unmatched.slice(0, 10).join(', ') : '')); load(); }, function (x) { toast(x.message); });
+      };
+      rd.readAsText(f);
+    }
     load();
   };
 

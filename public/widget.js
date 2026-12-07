@@ -96,6 +96,8 @@
 
     wishlist: { enabled: false, onCards: true, onProduct: true, buttonText: 'Agregar a favoritos', title: 'Mis favoritos', position: 'right' },
 
+    reviews: { enabled: false, title: 'Opiniones de clientes', underTitle: true, onCards: true, perPage: 6, emptyText: '' },
+
     beforeAfter: { enabled: false, title: 'Antes y después', items: [] },   // {match, value, before, after}
     media: { enabled: false, title: 'Mirá cómo queda', items: [] },        // {match, value, urls}
     view360: { enabled: false, buttonText: '🔄 Ver en 360°', items: [] },  // {match, value, urls}
@@ -439,6 +441,22 @@
       /* 360 */
       '.tw-360{position:relative;user-select:none;cursor:grab;touch-action:pan-y}.tw-360 img{width:100%;height:auto;display:block;pointer-events:none}',
       '.tw-360-hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px}',
+      /* reviews */
+      '.tw-stars{display:inline-flex;gap:1px;color:#f5b301;font-size:15px;letter-spacing:1px;line-height:1}.tw-stars .off{color:#d9d9d9}',
+      '.tw-rv-mini{display:inline-flex;align-items:center;gap:6px;margin:4px 0 8px;font-size:13px;cursor:pointer;background:none;border:0;padding:0;font-family:inherit;color:inherit}',
+      '.tw-rv-card{display:flex;align-items:center;gap:4px;font-size:12px;margin-top:4px}.tw-rv-card .tw-stars{font-size:12px}',
+      '.tw-rv{margin:32px 0;padding-top:8px}.tw-rv h4{margin:0 0 16px;font-size:20px;font-family:inherit}',
+      '.tw-rv-sum{display:flex;gap:28px;flex-wrap:wrap;align-items:center;padding:18px;border:1px solid rgba(0,0,0,.08);border-radius:var(--tw-r);background:#fff;margin-bottom:16px}',
+      '.tw-rv-avg{text-align:center}.tw-rv-avg b{display:block;font-size:40px;line-height:1}.tw-rv-avg small{opacity:.65}',
+      '.tw-rv-bars{flex:1;min-width:200px}.tw-rv-bar{display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0}',
+      '.tw-rv-bar i{flex:1;height:7px;border-radius:4px;background:rgba(0,0,0,.07);overflow:hidden}.tw-rv-bar i span{display:block;height:100%;background:#f5b301}',
+      '.tw-rv-list{display:grid;gap:12px}.tw-rv-item{padding:16px;border:1px solid rgba(0,0,0,.08);border-radius:var(--tw-r);background:#fff}',
+      '.tw-rv-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.tw-rv-head b{font-size:14px}',
+      '.tw-rv-ver{font-size:11px;color:#15803d;font-weight:600}.tw-rv-date{margin-left:auto;font-size:12px;opacity:.55}',
+      '.tw-rv-var{font-size:12px;opacity:.6;margin-bottom:6px}.tw-rv-body{font-size:14px;line-height:1.55;white-space:pre-line}',
+      '.tw-rv-imgs{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.tw-rv-imgs img{width:72px;height:72px;object-fit:cover;border-radius:8px;cursor:zoom-in}',
+      '.tw-rv-reply{margin-top:10px;padding:10px 12px;border-left:3px solid var(--tw-p);background:rgba(0,0,0,.03);font-size:13px;border-radius:0 8px 8px 0}',
+      '.tw-rv-more{margin:14px auto 0;display:flex}',
       /* whatsapp */
       '.tw-wa{position:fixed;z-index:99970;display:flex;align-items:center;gap:10px;transition:bottom .25s}.tw-wa.right{right:20px;flex-direction:row-reverse}.tw-wa.left{left:20px}',
       '.tw-wa a{width:56px;height:56px;border-radius:50%;background:#25d366;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.2);transition:transform .15s}.tw-wa a:hover{transform:scale(1.07)}',
@@ -1150,6 +1168,94 @@
   }
 
   /* ================================================================== */
+  /* 11b. Reseñas                                                        */
+  /* ================================================================== */
+  function starsHTML(r) {
+    var full = Math.round(Number(r) || 0), out = '';
+    for (var i = 1; i <= 5; i++) out += '<span class="' + (i <= full ? '' : 'off') + '">★</span>';
+    return '<span class="tw-stars" aria-label="' + (Math.round(Number(r) * 10) / 10) + ' de 5 estrellas">' + out + '</span>';
+  }
+  function ago(d) {
+    var days = Math.max(0, Math.round((Date.now() - new Date(d)) / 86400000));
+    if (days < 1) return 'hoy'; if (days < 2) return 'ayer'; if (days < 30) return 'hace ' + days + ' días';
+    if (days < 365) { var m = Math.round(days / 30); return 'hace ' + m + (m === 1 ? ' mes' : ' meses'); }
+    var y = Math.round(days / 365); return 'hace ' + y + (y === 1 ? ' año' : ' años');
+  }
+  var demoReviews = { count: 3, avg: 4.7, dist: [0, 0, 0, 1, 2], items: [
+    { author: 'Lucía M.', rating: 5, body: 'Excelente calidad, el talle es perfecto.', verified: true, variant: 'M, Negro', images: [], created_at: new Date(Date.now() - 5 * 86400000) },
+    { author: 'Carla G.', rating: 5, body: 'Muy cómoda, la uso todos los días.', verified: true, variant: 'L, Natural', images: [], created_at: new Date(Date.now() - 40 * 86400000), reply: '¡Gracias Carla!' },
+    { author: 'Paula R.', rating: 4, body: 'Linda, pero pediría un talle más.', verified: false, variant: '', images: [], created_at: new Date(Date.now() - 90 * 86400000) }
+  ] };
+  function reviewsWidget() {
+    var cfg = C.reviews;
+    if (!cfg.enabled) return;
+    if (cfg.onCards && (SERVER || PREVIEW)) {
+      var cardsDone = {};
+      var decorate = function () {
+        var ids = $$(S.card).map(function (c) { return c.getAttribute('data-product-id'); }).filter(function (id) { return id && !cardsDone[id]; });
+        ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 60);
+        if (!ids.length) return;
+        ids.forEach(function (id) { cardsDone[id] = true; });
+        var src = PREVIEW ? Promise.resolve(ids.reduce(function (m, id) { m[id] = { n: 12, avg: 4.8 }; return m; }, {})) : getJSON('/api/reviews/summary?ids=' + ids.join(','));
+        src.then(function (map) {
+          $$(S.card).forEach(function (card) {
+            var id = card.getAttribute('data-product-id'), sm = map[id];
+            if (!sm || card.__twrv) return;
+            card.__twrv = true;
+            var nameEl = $(S.cardName, card);
+            if (nameEl) insertAfter(el('div', { 'class': 'tw-rv-card tw-root', html: starsHTML(sm.avg) + '<span>(' + sm.n + ')</span>' }), nameEl);
+          });
+        }).catch(function () {});
+      };
+      decorate();
+      if ('MutationObserver' in window) new MutationObserver(debounce(decorate, 400)).observe(document.body, { childList: true, subtree: true });
+    }
+    if (!isProductPage() || !(productId() || PREVIEW)) return;
+    var page = 1, data = null;
+    var wrap = el('section', { 'class': 'tw-rv tw-root', id: 'tw-reviews' });
+    var list = el('div', { 'class': 'tw-rv-list' });
+    var more = el('button', { 'class': 'tw-btn ghost tw-rv-more', type: 'button', text: 'Ver más opiniones' });
+    function itemHTML(r) {
+      var imgs = (r.images || []).filter(function (u) { return safeUrl(u); });
+      return '<div class="tw-rv-head">' + starsHTML(r.rating) + '<b>' + esc(r.author) + '</b>' + (r.verified ? '<span class="tw-rv-ver">✓ Compra verificada</span>' : '') + '<span class="tw-rv-date">' + ago(r.created_at) + '</span></div>' +
+        (r.variant ? '<div class="tw-rv-var">' + esc(r.variant) + '</div>' : '') + '<div class="tw-rv-body">' + esc(r.body || '') + '</div>' +
+        (imgs.length ? '<div class="tw-rv-imgs">' + imgs.map(function (u) { return '<img src="' + esc(u) + '" alt="Foto de la reseña" loading="lazy">'; }).join('') + '</div>' : '') +
+        (r.reply ? '<div class="tw-rv-reply"><b>Respuesta de la tienda:</b> ' + esc(r.reply) + '</div>' : '');
+    }
+    function render(d, append) {
+      if (!append) {
+        wrap.innerHTML = '';
+        if (cfg.title) wrap.appendChild(el('h4', { text: cfg.title }));
+        var total = d.count || 0;
+        var bars = [5, 4, 3, 2, 1].map(function (n) { var c = d.dist[n - 1] || 0; return '<div class="tw-rv-bar"><span>' + n + '★</span><i><span style="width:' + (total ? Math.round(c / total * 100) : 0) + '%"></span></i><span>' + c + '</span></div>'; }).join('');
+        wrap.appendChild(el('div', { 'class': 'tw-rv-sum', html: '<div class="tw-rv-avg"><b>' + d.avg.toLocaleString('es-AR') + '</b>' + starsHTML(d.avg) + '<br><small>' + total + (total === 1 ? ' opinión' : ' opiniones') + '</small></div><div class="tw-rv-bars">' + bars + '</div>' }));
+        wrap.appendChild(list);
+        list.innerHTML = '';
+      }
+      d.items.forEach(function (r) { list.appendChild(el('div', { 'class': 'tw-rv-item', html: itemHTML(r) })); });
+      $$('.tw-rv-imgs img', list).forEach(function (im) { im.onclick = function () { openModal(el('img', { src: im.src, 'class': 'tw-full', alt: '' }), { cls: 'media' }); }; });
+      var shown = list.children.length;
+      if (shown < d.count && !PREVIEW) { if (!more.parentNode) wrap.appendChild(more); } else if (more.parentNode) more.remove();
+    }
+    more.onclick = function () {
+      more.disabled = true; page++;
+      getJSON('/api/reviews?p=' + productId() + '&page=' + page + '&per=' + cfg.perPage).then(function (d) { more.disabled = false; render(d, true); }).catch(function () { more.disabled = false; });
+    };
+    var load = PREVIEW ? Promise.resolve(demoReviews) : getJSON('/api/reviews?p=' + productId() + '&per=' + cfg.perPage);
+    load.then(function (d) {
+      data = d;
+      if (!d.count) return;
+      var anchor = sectionAnchor(); if (!anchor) return;
+      insertAfter(wrap, $('.tw-media') || $('.tw-ba-wrap') || anchor.closest('.tw-tabs') || anchor);
+      render(d);
+      if (cfg.underTitle) {
+        var h1 = $$(S.productName).filter(function (n) { return !n.closest(S.card); })[0];
+        if (h1) insertAfter(el('button', { 'class': 'tw-rv-mini tw-root', type: 'button', html: starsHTML(d.avg) + '<span>' + d.avg.toLocaleString('es-AR') + ' (' + d.count + ' opiniones)</span>', onclick: function () { wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }), h1);
+      }
+    }).catch(function () {});
+  }
+
+  /* ================================================================== */
   /* 12. WhatsApp                                                        */
   /* ================================================================== */
   function whatsapp() {
@@ -1186,7 +1292,7 @@
     injectCSS();
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
-    [countdown, whatsapp, stickyCart, liveViewers, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
+    [countdown, whatsapp, stickyCart, liveViewers, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();

@@ -7,6 +7,7 @@ const tn = require('./tiendanube');
 const jobs = require('./jobs');
 const msg = require('./messaging');
 const sf = require('./storefront');
+const reviews = require('./reviews');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -71,7 +72,7 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of buckets) if (no
 function cors(req, res, next) {
   res.set('Access-Control-Allow-Origin', '*');
   res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, X-Import-Key');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 }
@@ -134,7 +135,8 @@ app.post('/webhooks/:kind', express.raw({ type: '*/*', limit: '1mb' }), asyncH(a
   });
 }));
 
-app.use(express.json({ limit: '200kb' }));
+const smallJson = express.json({ limit: '200kb' });
+app.use((req, res, next) => (/\/reviews\/import$/.test(req.path) ? next() : smallJson(req, res, next)));
 app.use(express.text({ type: 'text/plain', limit: '200kb' }));
 
 /* ------------------------------------------------------------------ */
@@ -312,6 +314,30 @@ app.post('/api/restock', rateLimit(10), asyncH(async (req, res) => {
     if (e.code !== '23505') throw e; // ya estaba anotado: lo tomamos como éxito
   }
   res.json({ ok: true });
+}));
+
+app.get('/api/reviews', rateLimit(120), asyncH(async (req, res) => {
+  const store = await getStore(req.query.s);
+  if (!store) return res.sendStatus(404);
+  res.set('Cache-Control', 'public, max-age=120');
+  res.json(await reviews.productReviews(store, req.query.p, Number(req.query.page) || 1, Math.min(20, Number(req.query.per) || 6)));
+}));
+
+app.get('/api/reviews/summary', rateLimit(120), asyncH(async (req, res) => {
+  const store = await getStore(req.query.s);
+  if (!store) return res.sendStatus(404);
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(await reviews.summaries(store, String(req.query.ids || '').split(',')));
+}));
+
+// Importación puntual desde otra app (p. ej. Nuby). Solo funciona mientras exista IMPORT_KEY en el servidor.
+app.post('/api/reviews/import', express.json({ limit: '5mb' }), asyncH(async (req, res) => {
+  const key = process.env.IMPORT_KEY;
+  const given = String(req.get('x-import-key') || '');
+  if (!key || given.length !== key.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(key))) return res.sendStatus(401);
+  const store = await getStore(req.body && req.body.s, true);
+  if (!store || !Array.isArray(req.body.items)) return res.status(400).json({ error: 'datos' });
+  res.json(await reviews.importReviews(store, req.body.items.slice(0, 5000), String(req.body.source || 'nuby').slice(0, 20)));
 }));
 
 /* ------------------------------------------------------------------ */
@@ -536,6 +562,45 @@ admin.post('/stores/:id/script', asyncH(async (req, res) => {
   } catch (e) { res.status(400).json({ error: e.message }); }
 }));
 
+admin.get('/stores/:id/reviews', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const st = ['published', 'pending', 'rejected'].includes(req.query.status) ? req.query.status : null;
+  const q = clean(req.query.q, 100);
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const params = [s.id]; let where = 'store_id=$1';
+  if (st) { params.push(st); where += ` AND status=$${params.length}`; }
+  if (q) { params.push('%' + q + '%'); where += ` AND (author ILIKE $${params.length} OR body ILIKE $${params.length} OR product_name ILIKE $${params.length})`; }
+  const [list, counts] = await Promise.all([
+    query(`SELECT id, product_id, product_name, variant, author, rating, body, images, verified, status, source, reply, created_at FROM reviews WHERE ${where} ORDER BY created_at DESC LIMIT 50 OFFSET ${(page - 1) * 50}`, params),
+    query(`SELECT status, count(*)::int AS n, round(avg(rating)::numeric,2)::float AS avg, count(*) FILTER (WHERE product_id IS NULL)::int AS unmatched FROM reviews WHERE store_id=$1 GROUP BY status`, [s.id])
+  ]);
+  res.json({ items: list.rows, counts: counts.rows });
+}));
+
+admin.patch('/stores/:id/reviews/:rid', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  const sets = [], params = [s.id, req.params.rid];
+  if (['published', 'pending', 'rejected'].includes(b.status)) { params.push(b.status); sets.push(`status=$${params.length}`); }
+  if (typeof b.reply === 'string') { params.push(b.reply.slice(0, 2000) || null); sets.push(`reply=$${params.length}`); }
+  if (b.product_id !== undefined && /^\d{1,15}$|^$/.test(String(b.product_id))) { params.push(b.product_id ? String(b.product_id) : null); sets.push(`product_id=$${params.length}`); }
+  if (!sets.length) return res.status(400).json({ error: 'Nada para cambiar' });
+  await query(`UPDATE reviews SET ${sets.join(', ')} WHERE store_id=$1 AND id=$2`, params);
+  res.json({ ok: true });
+}));
+
+admin.delete('/stores/:id/reviews/:rid', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  await query('DELETE FROM reviews WHERE store_id=$1 AND id=$2', [s.id, req.params.rid]);
+  res.json({ ok: true });
+}));
+
+admin.post('/stores/:id/reviews/import', express.json({ limit: '5mb' }), asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!Array.isArray(req.body.items)) return res.status(400).json({ error: 'Falta la lista de reseñas' });
+  res.json(await reviews.importReviews(s, req.body.items.slice(0, 5000), String(req.body.source || 'csv').slice(0, 20)));
+}));
+
 admin.get('/stores/:id/messages', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const { rows } = await query('SELECT * FROM messages WHERE store_id=$1 ORDER BY created_at DESC LIMIT 100', [s.id]);
@@ -551,7 +616,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Error interno', detail: process.env.NODE_ENV === 'production' ? undefined : err.message });
 });
 
-migrate().then(() => {
+migrate().then(() => reviews.migrate()).then(() => {
   app.listen(PORT, () => console.log(`NubeBoost escuchando en :${PORT}`));
   if (process.env.DISABLE_JOBS !== '1') jobs.start();
 }).catch((e) => { console.error('Error de migración', e); process.exit(1); });
