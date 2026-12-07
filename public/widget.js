@@ -1573,7 +1573,7 @@
       if (!anchor) anchor = h;
     });
     if (qtyInput) {
-      var qg = qtyInput.closest('.js-quantity, .form-quantity, .quantity, .form-group');
+      var qg = qtyInput.closest('.js-quantity') || qtyInput.closest('.form-quantity, .quantity, .form-group');
       var qh = hide(qg && form.contains(qg) ? qg : qtyInput);
       if (!anchor) anchor = qh;
       // Si el tema arma cantidad + botón en columnas, el botón pasa a ocupar todo el ancho
