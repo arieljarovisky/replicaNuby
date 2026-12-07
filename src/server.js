@@ -6,6 +6,7 @@ const { query, migrate } = require('./db');
 const tn = require('./tiendanube');
 const jobs = require('./jobs');
 const msg = require('./messaging');
+const sf = require('./storefront');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -185,6 +186,10 @@ app.get('/w/:storeId.js', asyncH(async (req, res) => {
   if (process.env.NODE_ENV !== 'production' && Date.now() - widgetCache.t > 2000) widgetCache = { src: widgetSource(), t: Date.now() };
   const cfg = { ...(store.config || {}) };
   delete cfg.abandoned; // configuración solo del servidor
+  if (cfg.popup) {
+    const { forwardWebhook, ...pub } = cfg.popup;
+    cfg.popup = pub;
+  }
   if (cfg.restock) {
     const { whatsappTemplate, emailSubject, emailBody, emailColor, ...pub } = cfg.restock;
     cfg.restock = pub;
@@ -197,7 +202,7 @@ app.get('/w/:storeId.js', asyncH(async (req, res) => {
 
 app.use('/api', cors);
 
-const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart']);
+const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal']);
 
 app.post('/api/e', rateLimit(240), asyncH(async (req, res) => {
   let body = req.body;
@@ -221,18 +226,61 @@ app.post('/api/lead', rateLimit(10), asyncH(async (req, res) => {
   const store = await getStore(b && b.s);
   if (!store) return res.status(404).json({ error: 'tienda' });
   const email = clean(b.email, 200);
-  if (!email || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'email inválido' });
-  await query(
-    `INSERT INTO leads (store_id, email, name, phone, prize, code, page) VALUES ($1,lower($2),$3,$4,$5,$6,$7)
-     ON CONFLICT (store_id, email) DO UPDATE SET name=COALESCE(EXCLUDED.name, leads.name), phone=COALESCE(EXCLUDED.phone, leads.phone)`,
-    [store.id, email, clean(b.name, 100), clean(b.phone, 40), clean(b.prize, 100), clean(b.code, 60), clean(b.page, 500)]
-  );
-  // Reenvío opcional a otro sistema (Zapier, Make, Apps Script, etc.)
-  const hook = (store.config && store.config.popup && store.config.popup.forwardWebhook) || null;
-  if (hook && /^https:\/\//.test(hook)) {
-    fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...b, s: undefined, store: store.id, date: new Date().toISOString() }) }).catch(() => {});
+  if (!email || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Revisá el email' });
+  try {
+    res.json(await sf.handleLead(store, { ...b, email }));
+  } catch (e) {
+    console.warn('lead', store.id, e.message);
+    res.status(400).json({ error: 'No pudimos procesar tu registro. Probá de nuevo.' });
   }
-  res.json({ ok: true });
+}));
+
+app.post('/api/style', rateLimit(20), asyncH(async (req, res) => {
+  let b = req.body;
+  if (typeof b === 'string') { try { b = JSON.parse(b); } catch { return res.sendStatus(400); } }
+  const store = await getStore(b && b.s);
+  if (!store || !b.style || typeof b.style !== 'object') return res.sendStatus(400);
+  const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : null);
+  const style = {
+    font: clean(b.style.font, 200), text: hex(b.style.text), primary: hex(b.style.primary),
+    primaryText: hex(b.style.primaryText), radius: /^\d{1,2}(\.\d+)?px$/.test(b.style.radius || '') ? b.style.radius : null,
+    at: new Date().toISOString()
+  };
+  await query('UPDATE stores SET detected_style=$2 WHERE id=$1', [store.id, JSON.stringify(style)]);
+  res.sendStatus(204);
+}));
+
+app.get('/api/live', rateLimit(120), asyncH(async (req, res) => {
+  const store = await getStore(req.query.s);
+  if (!store) return res.sendStatus(404);
+  res.set('Cache-Control', 'public, max-age=30');
+  res.json({ n: await sf.liveViewers(store, req.query.p) });
+}));
+
+app.get('/api/recent-sales', rateLimit(60), asyncH(async (req, res) => {
+  const store = await getStore(req.query.s);
+  if (!store) return res.sendStatus(404);
+  let list = [];
+  try { list = await sf.recentSales(store); } catch (e) { console.warn('ventas', e.message); }
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(list);
+}));
+
+app.get('/api/products', rateLimit(60), asyncH(async (req, res) => {
+  const store = await getStore(req.query.s);
+  if (!store) return res.sendStatus(404);
+  const ids = String(req.query.ids || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,15}$/.test(x));
+  res.set('Cache-Control', 'public, max-age=600');
+  res.json(await sf.products(store, ids));
+}));
+
+app.get('/api/product-tags', rateLimit(60), asyncH(async (req, res) => {
+  const store = await getStore(req.query.s);
+  if (!store) return res.sendStatus(404);
+  let map = {};
+  try { map = await sf.productTags(store); } catch (e) { console.warn('tags', e.message); }
+  res.set('Cache-Control', 'public, max-age=1800');
+  res.json(map);
 }));
 
 app.post('/api/restock', rateLimit(10), asyncH(async (req, res) => {
@@ -283,6 +331,7 @@ app.post('/admin/logout', (req, res) => {
 });
 
 app.get('/admin', requireAdmin, (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
+app.get('/admin/preview', requireAdmin, (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'preview.html')));
 
 const admin = express.Router();
 admin.use(requireAdmin);
@@ -316,7 +365,7 @@ async function storeParam(req, res) {
 
 admin.get('/stores/:id/config', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
-  res.json({ store: { id: s.id, name: s.name, domain: s.domain, connected: !!s.access_token }, config: s.config || {} });
+  res.json({ store: { id: s.id, name: s.name, domain: s.domain, connected: !!s.access_token, scope: s.scope || '' }, config: s.config || {}, detectedStyle: s.detected_style || null });
 }));
 
 admin.put('/stores/:id/config', asyncH(async (req, res) => {
@@ -366,6 +415,13 @@ admin.get('/stores/:id/stats', asyncH(async (req, res) => {
     query(`SELECT product_name, variant_label, count(*)::int AS n FROM restock_requests
            WHERE store_id=$1 AND notified_at IS NULL GROUP BY 1,2 ORDER BY 3 DESC LIMIT 10`, [s.id])
   ]);
+  const ab = await query(
+    `SELECT v, sum(views)::int AS views, sum(leads)::int AS leads FROM (
+       SELECT coalesce(meta->>'v','A') AS v, count(*) AS views, 0 AS leads FROM events
+        WHERE store_id=$1 AND type='popup_view' AND created_at BETWEEN $2 AND $3 GROUP BY 1
+       UNION ALL
+       SELECT coalesce(variant,'A'), 0, count(*) FROM leads WHERE store_id=$1 AND created_at BETWEEN $2 AND $3 GROUP BY 1
+     ) x GROUP BY v ORDER BY v`, p);
   const byType = Object.fromEntries(ev.rows.map((r) => [r.type, r]));
   const ld = Object.fromEntries(leadsDaily.rows.map((r) => [r.d, r.n]));
   // Serie diaria completa (incluye días sin datos)
@@ -387,8 +443,12 @@ admin.get('/stores/:id/stats', asyncH(async (req, res) => {
     clicks: {
       sticky: (byType.sticky_add || {}).n || 0,
       whatsapp: (byType.whatsapp_click || {}).n || 0,
-      sizeChart: (byType.size_chart_open || {}).n || 0
+      sizeChart: (byType.size_chart_open || {}).n || 0,
+      wishlist: (byType.wishlist_add || {}).n || 0,
+      reels: (byType.reel_click || {}).n || 0,
+      addToCart: (byType.add_to_cart || {}).n || 0
     },
+    ab: ab.rows,
     carts: carts.rows[0],
     restock: restock.rows[0],
     topRestock: topRestock.rows,
@@ -398,7 +458,7 @@ admin.get('/stores/:id/stats', asyncH(async (req, res) => {
 
 admin.get('/stores/:id/leads', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
-  const { rows } = await query('SELECT email, name, phone, prize, code, page, created_at FROM leads WHERE store_id=$1 ORDER BY created_at DESC LIMIT 500', [s.id]);
+  const { rows } = await query('SELECT email, name, phone, prize, code, page, created_at, variant, expires_at, coupon_error FROM leads WHERE store_id=$1 ORDER BY created_at DESC LIMIT 500', [s.id]);
   res.json(rows);
 }));
 

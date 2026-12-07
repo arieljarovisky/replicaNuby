@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vista previa</title>
+<style>
+  :root{--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--text:#3a332d;--btn:#2b201d;--btnText:#fff;--radius:9px}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--font);color:var(--text);background:#f7f8f8;font-size:14px}
+  .bar{background:#111;color:#fff;text-align:center;font-size:12px;padding:7px}
+  header{background:#fff;border-bottom:1px solid #eee;padding:14px 24px;display:flex;justify-content:center;font-weight:700;letter-spacing:3px;font-size:18px}
+  .wrap{max-width:1000px;margin:24px auto;padding:0 20px;display:grid;grid-template-columns:1.1fr 1fr;gap:36px}
+  .img{aspect-ratio:4/5;border-radius:4px;background:linear-gradient(160deg,#efe7e1,#d9c9bd)}
+  h1{margin:0 0 10px;font-size:26px;line-height:1.2;color:#111}
+  .js-price-display{font-size:24px;font-weight:700;color:#111}
+  #compare_price_display{text-decoration:line-through;opacity:.55;margin-left:8px}
+  label{display:block;font-size:12px;margin:12px 0 4px;opacity:.7}
+  select{width:100%;padding:10px;border-radius:var(--radius);border:1px solid #ccc;font:inherit;background:#fff}
+  .js-addtocart{margin-top:16px;width:100%;padding:15px;border:0;border-radius:var(--radius);background:var(--btn);color:var(--btnText);font:inherit;font-weight:700;cursor:pointer}
+  .js-product-description{line-height:1.7;margin-top:20px}
+  .grid{max-width:1000px;margin:30px auto;padding:0 20px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .js-item-product{background:#fff;border-radius:4px;overflow:hidden}
+  .product-item-image-container{aspect-ratio:4/5;background:linear-gradient(160deg,#ece4de,#cdbdb1)}
+  .product-item-information{padding:10px}.product-item-link{color:inherit;text-decoration:none}
+  .js-item-name{font-size:13px;margin-bottom:4px}.product-item-price-container .js-price-display{font-size:15px}
+  .js-compare-price-display{font-size:12px;opacity:.55;text-decoration:line-through;margin-left:6px}
+  .hero{max-width:1000px;margin:24px auto;padding:0 20px}.hero div{height:260px;border-radius:4px;background:linear-gradient(120deg,#e8dfd8,#cbb8aa);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;color:#3a332d}
+  footer{background:#111;color:#aaa;text-align:center;padding:30px;margin-top:40px}
+  .empty{padding:60px;text-align:center;opacity:.6}
+  @media(max-width:700px){.wrap{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="bar">Envío gratis desde $50.000</div>
+<header>MI TIENDA</header>
+<div id="page" class="empty">Cargando vista previa…</div>
+<footer>Pie de página de la tienda</footer>
+<script>
+(function () {
+  function card(id, name, price, compare) {
+    return '<div class="js-item-product" data-product-id="' + id + '"><div class="product-item-image-container"></div>' +
+      '<div class="product-item-information"><a class="product-item-link" href="#"><div class="js-item-name">' + name + '</div>' +
+      '<div class="product-item-price-container"><span class="js-price-display">' + price + '</span>' +
+      (compare ? '<span class="js-compare-price-display">' + compare + '</span>' : '') + '</div></a></div></div>';
+  }
+  var cards = '<div class="grid">' + card(101, 'Remera algodón nuevo', '$ 18.990', '$ 23.990') + card(102, 'Body modelador', '$ 32.500') +
+    card(103, 'Pack x3 medias', '$ 9.990', '$ 12.990') + card(104, 'Faja reductora', '$ 45.900') + '</div>';
+  var product = '<div class="wrap"><div class="img"></div><div>' +
+    '<h1 class="js-product-name">Faja modeladora de ejemplo</h1>' +
+    '<div><span class="js-price-display">$ 107.109</span><span id="compare_price_display">$ 125.000</span></div>' +
+    '<form class="js-product-form" onsubmit="event.preventDefault()">' +
+    '<label>Talle</label><select class="js-variation-option" name="variation[0]"><option>S</option><option selected>M</option><option>L</option></select>' +
+    '<label>Color</label><select class="js-variation-option" name="variation[1]"><option>Natural</option><option>Negro</option></select>' +
+    '<input type="submit" class="js-addtocart" value="Agregar al carrito"></form>' +
+    '<div class="js-product-description"><p>Faja de microfibra con cierre frontal y breteles regulables. Ideal para uso diario o post operatorio.</p></div>' +
+    '</div></div>' + cards;
+  var home = '<div class="hero"><div>Banner principal</div></div><main>' + cards + '</main>';
+
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.type !== 'nb-preview') return;
+    var d = e.data;
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('tw_') === 0 && k !== 'tw_wish') localStorage.removeItem(k); }); } catch (x) {}
+    var st = d.style || {};
+    var r = document.documentElement.style;
+    if (st.font) r.setProperty('--font', st.font);
+    if (st.text) r.setProperty('--text', st.text);
+    if (st.primary) r.setProperty('--btn', st.primary);
+    if (st.primaryText) r.setProperty('--btnText', st.primaryText);
+    if (st.radius) r.setProperty('--radius', st.radius);
+    document.getElementById('page').className = '';
+    document.getElementById('page').innerHTML = d.page === 'home' ? home : product;
+    window.LS = d.page === 'home' ? {} : {
+      product: { id: 999, name: 'Faja modeladora de ejemplo', tags: ['nuevo'] },
+      variants: [
+        { id: 1, option0: 'S', option1: 'Natural', stock: 12 }, { id: 2, option0: 'M', option1: 'Natural', stock: 3 },
+        { id: 3, option0: 'L', option1: 'Natural', stock: 0 }, { id: 4, option0: 'S', option1: 'Negro', stock: null },
+        { id: 5, option0: 'M', option1: 'Negro', stock: 1 }, { id: 6, option0: 'L', option1: 'Negro', stock: 20 }
+      ]
+    };
+    window.TW_PREVIEW = true;
+    window.TW_PREVIEW_PAGE = d.page;
+    window.TW_PREVIEW_OPEN = d.open || '';
+    window.TW_REMOTE_CONFIG = d.config || {};
+    var s = document.createElement('script');
+    s.src = '/static/widget.js?v=' + Date.now();
+    document.body.appendChild(s);
+  });
+  parent.postMessage({ type: 'nb-preview-ready' }, location.origin);
+})();
+</script>
+</body>
+</html>

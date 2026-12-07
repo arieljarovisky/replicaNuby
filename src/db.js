@@ -89,6 +89,15 @@ async function migrate() {
     );
     CREATE INDEX IF NOT EXISTS carts_status ON abandoned_carts (store_id, status);
 
+    ALTER TABLE stores ADD COLUMN IF NOT EXISTS detected_style JSONB;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS variant TEXT;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS mode TEXT;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS prize_index INT;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS prize_none BOOLEAN DEFAULT false;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS coupon_id BIGINT;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS coupon_error TEXT;
+
     CREATE TABLE IF NOT EXISTS messages (
       id BIGSERIAL PRIMARY KEY,
       store_id BIGINT REFERENCES stores(id) ON DELETE CASCADE,
