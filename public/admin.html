@@ -651,7 +651,36 @@
     var tabs = h('div', { 'class': 'row', style: 'margin-bottom:12px' });
     var search = h('input', { placeholder: 'Buscar por cliente, texto o producto', style: 'max-width:320px', onkeydown: function (e) { if (e.key === 'Enter') load(); } });
     var list = h('div', { 'class': 'card tbl', html: '<div class="empty">Cargando…</div>' });
-    view.appendChild(stats); view.appendChild(tabs); view.appendChild(list);
+    var assignBox = h('div');
+    view.appendChild(stats); view.appendChild(assignBox); view.appendChild(tabs); view.appendChild(list);
+    function loadAssign() {
+      api('/stores/' + state.store.id + '/reviews/unassigned').then(function (groups) {
+        assignBox.innerHTML = '';
+        if (!groups.length) return;
+        var total = groups.reduce(function (a, g) { return a + g.n; }, 0);
+        var card = h('div', { 'class': 'card' }, [h('div', { 'class': 'row' }, [h('h2', { style: 'margin:0', text: 'Asigná un producto a ' + n(total) + ' reseñas' }), h('span', { 'class': 'sp' }), h('span', { 'class': 'muted', text: groups.length + ' nombres' })]),
+          h('p', { 'class': 'muted', text: 'Estas reseñas vinieron con un nombre de producto que no existe en tu tienda (muchas son de Mercado Libre). Elegí a qué producto corresponde cada nombre y se asignan todas juntas. Hasta entonces no se muestran.' })]);
+        var dl = h('datalist', { id: 'nbprods' });
+        card.appendChild(dl);
+        api('/stores/' + state.store.id + '/products').then(function (prods) {
+          state.products = prods;
+          prods.forEach(function (p) { dl.appendChild(h('option', { value: p.name })); });
+        });
+        groups.slice(0, 60).forEach(function (g) {
+          var inp = h('input', { list: 'nbprods', placeholder: 'Buscá el producto…', style: 'flex:1;min-width:260px' });
+          var b = h('button', { 'class': 'btn small', type: 'button', text: 'Asignar', onclick: function () {
+            var p = (state.products || []).filter(function (x) { return x.name === inp.value; })[0];
+            if (!p) return toast('Elegí un producto de la lista');
+            b.disabled = true;
+            api('/stores/' + state.store.id + '/reviews/assign', { method: 'POST', body: { name: g.name, product_id: p.id } }).then(function (r) { toast(r.updated + ' reseñas asignadas a ' + p.name); loadAssign(); load(); }, function (e) { b.disabled = false; toast(e.message); });
+          } });
+          card.appendChild(h('div', { 'class': 'row', style: 'padding:10px 0;border-top:1px solid var(--line)' }, [
+            h('div', { style: 'flex:1;min-width:220px' }, [h('b', { text: g.name || '(sin nombre)' }), h('div', { 'class': 'muted', style: 'font-size:12px', text: g.n + ' reseñas · ' + g.avg + '★ · "' + String(g.sample || '').slice(0, 70) + '"' })]), inp, b]));
+        });
+        assignBox.appendChild(card);
+      });
+    }
+    loadAssign();
     [['', 'Todas'], ['published', 'Publicadas'], ['pending', 'Pendientes'], ['rejected', 'Rechazadas']].forEach(function (t) {
       tabs.appendChild(h('button', { type: 'button', 'class': 'btn small' + (t[0] === filter ? '' : ' ghost'), text: t[1], onclick: function () { sessionStorage.setItem('nb_rvf', t[0]); views.reviews(); } }));
     });

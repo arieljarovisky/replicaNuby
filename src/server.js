@@ -601,6 +601,41 @@ admin.post('/stores/:id/reviews/rematch', asyncH(async (req, res) => {
   res.json(await reviews.rematch(s, !!req.body.dryRun));
 }));
 
+const productCache = new Map();
+admin.get('/stores/:id/products', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.json([]);
+  const c = productCache.get(String(s.id));
+  if (c && Date.now() - c.t < 10 * 60000) return res.json(c.v);
+  const out = [];
+  for (let page = 1; page <= 15; page++) {
+    let list;
+    try { list = await tn.get(s, `/products?per_page=200&page=${page}&fields=id,name`); } catch (e) { break; }
+    if (!Array.isArray(list) || !list.length) break;
+    list.forEach((p) => out.push({ id: p.id, name: tn.pickLang(p.name) }));
+    if (list.length < 200) break;
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  productCache.set(String(s.id), { v: out, t: Date.now() });
+  res.json(out);
+}));
+
+admin.get('/stores/:id/reviews/unassigned', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const { rows } = await query(`SELECT product_name AS name, count(*)::int AS n, round(avg(rating)::numeric,1)::float AS avg,
+      (array_agg(body ORDER BY length(body) DESC))[1] AS sample
+    FROM reviews WHERE store_id=$1 AND product_id IS NULL GROUP BY 1 ORDER BY 2 DESC`, [s.id]);
+  res.json(rows);
+}));
+
+admin.post('/stores/:id/reviews/assign', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const pid = String(req.body.product_id || '');
+  if (!/^\d{1,15}$/.test(pid)) return res.status(400).json({ error: 'Elegí un producto' });
+  const r = await query('UPDATE reviews SET product_id=$3 WHERE store_id=$1 AND product_id IS NULL AND product_name IS NOT DISTINCT FROM $2', [s.id, req.body.name == null ? null : String(req.body.name), pid]);
+  res.json({ ok: true, updated: r.rowCount });
+}));
+
 admin.post('/stores/:id/reviews/import', express.json({ limit: '5mb' }), asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   if (!Array.isArray(req.body.items)) return res.status(400).json({ error: 'Falta la lista de reseñas' });
