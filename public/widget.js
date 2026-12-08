@@ -120,6 +120,14 @@
       applyDiscount: false, discountText: 'Promo por cantidad'
     },
 
+    freeShip: {
+      enabled: false, threshold: 100000, position: 'bottom',
+      text: '¡Estás a {amount} de tener envío gratis! 🚚',
+      successText: '¡Genial! Tenés envío gratis 🎉',
+      emptyText: '🚚 Envío gratis en compras desde {threshold}',
+      bg: '#ffffff', color: '#3a332d', barColor: '#4a9fd8', successColor: '#2e9e5b'
+    },
+
     whatsapp: {
       enabled: true, phone: '', message: '¡Hola! Tengo una consulta.',
       productMessage: '¡Hola! Quiero consultar por {product}: {url}', position: 'right', tooltip: '¿Necesitás ayuda?', bottomOffset: 20
@@ -398,6 +406,14 @@
       /* scratch */
       '.tw-scratch{position:relative;width:280px;height:150px;margin:6px auto 16px;border-radius:calc(var(--tw-r) + 4px);overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.15);user-select:none}',
       '.tw-scratch-cover{background:linear-gradient(135deg,#cfcfcf,#9e9e9e 50%,#d6d6d6)}',
+      '.tw-fs{position:fixed;left:0;right:0;z-index:99990;padding:8px 14px 9px;box-shadow:0 -2px 12px rgba(0,0,0,.08);font-family:inherit;text-align:center}',
+      '.tw-fs.bottom{bottom:0}.tw-fs.top{top:0;box-shadow:0 2px 12px rgba(0,0,0,.08)}',
+      '.tw-fs-t{font-size:14px;font-weight:600;line-height:1.3}',
+      '.tw-fs-track{max-width:520px;height:6px;margin:6px auto 0;background:rgba(0,0,0,.09);border-radius:99px;overflow:hidden}',
+      '.tw-fs-fill{height:100%;width:0;border-radius:99px;transition:width .5s ease,background .3s}',
+      'html.tw-fs-on body{padding-bottom:52px}html.tw-fs-on-top body{padding-top:52px}',
+      'html.tw-fs-on .tw-wa,html.tw-fs-on .tw-launch,html.tw-fs-on .tw-toast{margin-bottom:52px}html.tw-fs-on .tw-sticky{bottom:52px}',
+      '@media (max-width:640px){.tw-fs-t{font-size:13px}}',
       '.tw-bundle{margin:14px 0;border:1px solid #e5e7eb;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:6px;background:#fff;font-family:inherit;color:#09090b}',
       '.tw-bd-title{font-weight:700;font-size:15px;padding:6px 8px 2px}',
       '.tw-bd-opt{border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;cursor:pointer;background:#fff;transition:background .15s,border-color .15s;outline:none}',
@@ -1819,6 +1835,53 @@
     form.addEventListener('submit', onBuy, true);
   }
 
+
+  /* ================================================================== */
+  /* Barra de envío gratis (fija, en toda la tienda)                     */
+  /* ================================================================== */
+  function freeShip() {
+    var cfg = C.freeShip;
+    if (!cfg.enabled || /\/checkout\//.test(location.pathname)) return;
+    var goal = Number(cfg.threshold) || 0;
+    if (goal <= 0) return;
+    function money(n) { return '$ ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+    // Subtotal del carrito (Tiendanube lo da en centavos y lo actualiza al agregar productos)
+    function subtotal() {
+      if (PREVIEW) return Number(window.TW_PREVIEW_CART || 60000);
+      var e = document.querySelector('.js-ajax-cart-total[data-priceraw], .js-cart-subtotal[data-priceraw]');
+      var raw = e ? Number(String(e.getAttribute('data-priceraw')).replace(/[^\d.]/g, '')) : NaN;
+      if (!isFinite(raw)) raw = Number(LS().cart && LS().cart.subtotal);
+      return isFinite(raw) ? raw / 100 : 0;
+    }
+    var bar = el('div', { 'class': 'tw-fs tw-root ' + (cfg.position === 'top' ? 'top' : 'bottom'), role: 'status', 'aria-live': 'polite' });
+    bar.style.background = cfg.bg; bar.style.color = cfg.color;
+    var txt = el('div', { 'class': 'tw-fs-t' });
+    var track = el('div', { 'class': 'tw-fs-track' }), fill = el('div', { 'class': 'tw-fs-fill' });
+    track.appendChild(fill);
+    bar.appendChild(txt); bar.appendChild(track);
+    root(bar);
+    document.documentElement.classList.add(cfg.position === 'top' ? 'tw-fs-on-top' : 'tw-fs-on');
+    var last = null;
+    function render() {
+      var sub = subtotal();
+      if (sub === last) return; last = sub;
+      var left = Math.max(0, goal - sub), pct = Math.min(100, sub / goal * 100);
+      var vars = { amount: money(left), threshold: money(goal), total: money(sub) };
+      var t = sub <= 0 ? cfg.emptyText : left <= 0 ? cfg.successText : cfg.text;
+      txt.textContent = String(t || '').replace(/\{(\w+)\}/g, function (_, k) { return vars[k] != null ? vars[k] : ''; });
+      track.style.display = sub <= 0 ? 'none' : '';
+      fill.style.width = pct + '%';
+      fill.style.background = left <= 0 ? cfg.successColor : cfg.barColor;
+      bar.classList.toggle('done', left <= 0 && sub > 0);
+    }
+    render();
+    // Se actualiza cuando el tema cambia el total del carrito
+    try {
+      new MutationObserver(function () { render(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-priceraw'] });
+    } catch (e) {}
+    setInterval(render, 2000);
+  }
+
   /* ================================================================== */
   /* Arranque                                                            */
   /* ================================================================== */
@@ -1832,7 +1895,7 @@
     injectCSS();
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
-    [countdown, whatsapp, stickyCart, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
+    [countdown, freeShip, whatsapp, stickyCart, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();

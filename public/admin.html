@@ -308,6 +308,18 @@
           { k: 'transferDiscount', l: '% de descuento por transferencia', t: 'number', help: '0 = no mostrar' }, { k: 'transferColor', l: 'Color', t: 'color' },
           { k: 'transferText', l: 'Texto después del precio', t: 'text' }, { k: 'buttonText', l: 'Texto del botón', t: 'text' },
           { k: 'buttonBg', l: 'Color del botón', t: 'color' }, { k: 'buttonColor', l: 'Texto del botón', t: 'color' }] }] },
+    { key: 'freeShip', icon: '🚚', title: 'Barra de envío gratis', group: 'Inicio de la tienda', page: 'home',
+      desc: 'Barra fija que le muestra al cliente cuánto le falta para el envío gratis, en todas las páginas. Se actualiza al agregar productos.',
+      sections: [
+        { t: 'Monto', fields: [{ k: 'threshold', l: 'Envío gratis desde ($)', t: 'number', help: 'Poné el mismo monto que configuraste en Tiendanube.' },
+          { k: 'position', l: 'Ubicación', t: 'choice', o: [['bottom', 'Abajo'], ['top', 'Arriba']] }] },
+        { t: 'Textos', d: 'Podés usar {amount} (lo que falta), {threshold} (el monto) y {total} (lo que lleva).', fields: [
+          { k: 'text', l: 'Mientras le falta', t: 'text', full: 1 },
+          { k: 'successText', l: 'Cuando ya llegó', t: 'text', full: 1 },
+          { k: 'emptyText', l: 'Con el carrito vacío', t: 'text', full: 1 }] },
+        { t: 'Colores', fields: [{ k: 'bg', l: 'Fondo', t: 'color' }, { k: 'color', l: 'Texto', t: 'color' },
+          { k: 'barColor', l: 'Barra de avance', t: 'color' }, { k: 'successColor', l: 'Barra completa', t: 'color' }] }
+      ] },
     { key: 'whatsapp', icon: '💬', title: 'Botón de WhatsApp', group: 'Inicio de la tienda', page: 'product',
       desc: 'Botón flotante con un mensaje que ya incluye el producto que está mirando.',
       sections: [{ t: 'Botón', fields: [{ k: 'phone', l: 'Número', t: 'text', ph: '5491123456789', help: 'Con código de país, sin + ni espacios' }, { k: 'position', l: 'Posición', t: 'select', o: POS }, { k: 'tooltip', l: 'Globo de texto', t: 'text', full: 1 }, { k: 'message', l: 'Mensaje general', t: 'text', full: 1 }, { k: 'productMessage', l: 'Mensaje en un producto', t: 'text', full: 1 }] }] }
