@@ -103,7 +103,7 @@ function cartEmail(store, cart, cfg, vars, coupon) {
       <p style="font-size:16px;margin:0 0 10px">${coupon.pct ? `Te regalamos un <b>${coupon.pct}% OFF</b> para terminar tu compra` : 'Usá este código y llevátelo con descuento'}</p>
       <div style="display:inline-block;border:2px dashed #222;border-radius:10px;padding:10px 20px;font-size:20px;font-weight:bold;letter-spacing:2px;background:#fff">${escH(code)}</div>
       ${vars.expires ? `<p style="font-size:12px;color:#777;margin:10px 0 0">Válido hasta el ${escH(vars.expires)} · un solo uso</p>` : ''}</div>` : ''}
-    ${cart.url ? `<p style="text-align:center;margin:26px 0"><a href="${escH(cart.url)}" style="background:#222;color:#fff;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px">${escH(cfg.emailButton || 'Terminar mi compra')}</a></p>` : ''}
+    ${vars.url ? `<p style="text-align:center;margin:26px 0"><a href="${escH(vars.url)}" style="background:#222;color:#fff;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px">${escH(cfg.emailButton || 'Terminar mi compra')}</a></p>` : ''}
     <p style="font-size:12px;color:#888;text-align:center">${name}</p></div>`;
 }
 
@@ -140,11 +140,22 @@ function waText(tpl, vars) {
   return `[Plantilla ${tpl.name}] ` + params.join(' · ');
 }
 
+// Link que abre el carrito con el cupón ya aplicado (función de Tiendanube: /discount/CODIGO?redirect_to=...)
+function couponLink(store, cart, coupon) {
+  const base = tn.storeUrl(store);
+  if (!coupon || !coupon.code || !base) return cart.url || base;
+  let to = '/';
+  try { const u = new URL(cart.url); to = u.pathname + u.search; } catch (e) { /* sin link del carrito: va al inicio */ }
+  return `${base}/discount/${encodeURIComponent(coupon.code)}?redirect_to=${encodeURIComponent(to)}`;
+}
+
 function reminderVars(store, cart, cfg, coupon) {
   const products = cart.products || [];
+  const withCoupon = coupon && coupon.code && !coupon.sample && cfg.couponInLink !== false;
   return {
+    cartUrl: cart.url || '',
     name: (function (n) { n = String(n || '').trim().split(/\s+/)[0] || ''; return n ? n.charAt(0).toLocaleUpperCase('es') + n.slice(1).toLocaleLowerCase('es') : 'Hola'; })(cart.name),
-    url: cart.url || '',
+    url: withCoupon ? couponLink(store, cart, coupon) : (coupon && coupon.sample && cfg.couponInLink !== false ? couponLink(store, cart, coupon) : cart.url || ''),
     product: products[0] ? products[0].name : '',
     total: cart.total != null ? Number(cart.total).toLocaleString('es-AR') : '',
     store: store.name || '',

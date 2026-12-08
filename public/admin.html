@@ -903,6 +903,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
     { k: 'discountTiers', l: 'Descuento según el total del carrito', t: 'rows', full: 1, when: ['autoCoupon', true], def: [{ min: 0, pct: 5 }, { min: 50000, pct: 10 }, { min: 100000, pct: 15 }], add: { min: 150000, pct: 20 },
       cols: [{ k: 'min', l: 'Carrito desde ($)', t: 'number', w: '1fr' }, { k: 'pct', l: '% de descuento', t: 'number', w: '1fr' }],
       help: 'Se usa la escala más alta que alcance el carrito. Si no alcanza ninguna, se manda sin cupón.' },
+    { k: 'couponInLink', l: 'El link del mensaje abre el carrito con el cupón ya aplicado', t: 'bool', full: 1, def: true, when: ['autoCoupon', true] },
     { k: 'couponDays', l: 'El cupón vence a los (días)', t: 'number', def: 3, when: ['autoCoupon', true] },
     { k: 'couponPrefix', l: 'Prefijo del cupón', t: 'text', def: 'VOLVE', when: ['autoCoupon', true], help: 'Ej.: VOLVE7K3P9Q. Un solo uso, no se suma con otros descuentos.' },
     { k: 'couponCode', l: 'Código fijo a ofrecer (opcional)', t: 'text', when: ['autoCoupon', false], help: 'Tiene que existir en Tiendanube → Descuentos. Se muestra en el email y como {code} en WhatsApp.' },
