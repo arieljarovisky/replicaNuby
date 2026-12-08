@@ -74,4 +74,14 @@ async function registerWebhooks(store, baseUrl) {
   }
 }
 
-module.exports = { authorizeUrl, exchangeCode, api, get, post, pickLang, registerWebhooks };
+// Dirección pública de la tienda: el dominio propio (ej. lupo.ar), no el interno de Tiendanube
+function storeUrl(store) {
+  const d = String((store && store.domain) || '');
+  const own = d && !/mitiendanube\.com$|nuvemshop\.com\.br$|tiendanube\.com$/i.test(d);
+  if (own) return `https://${d}`;
+  const o = store && store.detected_style && store.detected_style.origin;
+  if (o && /^https:\/\//.test(o)) return o.replace(/\/$/, '');
+  return d ? `https://${d}` : '';
+}
+
+module.exports = { storeUrl, authorizeUrl, exchangeCode, api, get, post, pickLang, registerWebhooks };

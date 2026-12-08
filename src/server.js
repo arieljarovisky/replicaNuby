@@ -179,7 +179,7 @@ app.get('/oauth/callback', asyncH(async (req, res) => {
   let info = {};
   try { info = (await tn.get(temp, '/store')) || {}; } catch (e) { console.warn('store info', e.message); }
   const name = tn.pickLang(info.name) || `Tienda ${storeId}`;
-  const domain = info.original_domain || (info.domains && info.domains[0]) || null;
+  const domain = (info.domains || []).find((d) => !/mitiendanube\.com$|nuvemshop\.com\.br$/i.test(d)) || info.original_domain || (info.domains && info.domains[0]) || null;
 
   await query(
     `INSERT INTO stores (id, name, domain, access_token, scope, installed_at, uninstalled_at)
@@ -607,7 +607,7 @@ admin.post('/stores/:id/test-whatsapp', asyncH(async (req, res) => {
   if (!to) return res.status(400).json({ error: 'Número inválido' });
   const which = req.body.which === 'restock' ? ((s.config || {}).restock || {}).whatsappTemplate : ((s.config || {}).abandoned || {}).template;
   try {
-    await msg.sendWhatsAppTemplate(s.id, to, which, { name: 'Prueba', url: s.domain ? `https://${s.domain}` : 'https://example.com', product: 'Producto de prueba', variant: 'M', total: '10.000', store: s.name }, 'test');
+    await msg.sendWhatsAppTemplate(s.id, to, which, { name: 'Prueba', url: tn.storeUrl(s) || 'https://example.com', product: 'Producto de prueba', variant: 'M', total: '10.000', store: s.name }, 'test');
     res.json({ ok: true, to });
   } catch (e) { res.status(400).json({ error: e.message }); }
 }));

@@ -68,7 +68,7 @@ async function createCoupon(store, prize, cc = {}) {
 
 function couponEmail(store, label, code, expires) {
   const name = String(store.name || '').replace(/[<>]/g, '');
-  const domain = store.domain ? `https://${store.domain}` : '';
+  const domain = tn.storeUrl(store);
   const exp = expires ? new Date(expires).toLocaleDateString('es-AR') : '';
   return `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:28px;color:#222;text-align:center">
     <h2 style="margin:0 0 8px">¡Ganaste ${String(label).replace(/[<>]/g, '')}!</h2>
@@ -219,7 +219,7 @@ async function products(store, ids) {
         return {
           name: tn.pickLang(p.name), price: money(price), priceValue: price || 0, compare: cmp > price ? money(cmp) : '',
           image: (p.images && p.images[0] && p.images[0].src) || '',
-          url: p.canonical_url || (store.domain ? `https://${store.domain}/productos/${tn.pickLang(p.handle)}/` : '')
+          url: p.canonical_url || (tn.storeUrl(store) ? `${tn.storeUrl(store)}/productos/${tn.pickLang(p.handle)}/` : '')
         };
       });
     } catch (e) { out[id] = null; }

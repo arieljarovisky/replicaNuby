@@ -234,7 +234,7 @@ async function processRestockForProduct(store, productId) {
     const vars = {
       product: r.product_name || 'el producto',
       variant: r.variant_label || '',
-      url: r.url || (store.domain ? `https://${store.domain}` : ''),
+      url: r.url || tn.storeUrl(store),
       store: store.name || ''
     };
     const results = [];
