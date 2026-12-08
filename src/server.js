@@ -579,9 +579,17 @@ admin.get('/stores/:id/restock', asyncH(async (req, res) => {
 
 admin.get('/stores/:id/carts', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
-  const { rows } = await query(`SELECT id, email, phone, name, total, url, products, tn_created_at, status, sent_at, error, recovered_total
+  const { rows } = await query(`SELECT id::text AS id, email, phone, name, total, url, products, tn_created_at, status, sent_at, sent_via, reminders, error, recovered_total
                                 FROM abandoned_carts WHERE store_id=$1 ORDER BY tn_created_at DESC NULLS LAST LIMIT 300`, [s.id]);
   res.json(rows);
+}));
+
+admin.post('/stores/:id/carts/:cartId/remind', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!/^\d{1,20}$/.test(req.params.cartId)) return res.status(400).json({ error: 'Carrito inválido' });
+  const only = ['whatsapp', 'email'].indexOf(req.body && req.body.channel) > -1 ? req.body.channel : null;
+  try { res.json(await jobs.remindNow(s, req.params.cartId, only)); }
+  catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 }));
 
 admin.post('/stores/:id/run-jobs', asyncH(async (req, res) => {

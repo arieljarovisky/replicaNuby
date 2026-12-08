@@ -91,6 +91,8 @@ async function migrate() {
 
     ALTER TABLE stores ADD COLUMN IF NOT EXISTS detected_style JSONB;
     ALTER TABLE stores ADD COLUMN IF NOT EXISTS bundle_promotion_id TEXT;
+    ALTER TABLE abandoned_carts ADD COLUMN IF NOT EXISTS sent_via TEXT;
+    ALTER TABLE abandoned_carts ADD COLUMN IF NOT EXISTS reminders INT NOT NULL DEFAULT 0;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS variant TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS mode TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS prize_index INT;

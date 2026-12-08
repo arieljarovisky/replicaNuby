@@ -10,7 +10,8 @@ function cfgOf(store) { return store.config || {}; }
 /* ------------------------------------------------------------------ */
 async function syncAbandoned(store) {
   const cfg = cfgOf(store).abandoned || {};
-  if (!cfg.enabled || !store.access_token) return { fetched: 0, sent: 0 };
+  // Los carritos se traen siempre (para poder mandar recordatorios a mano); el envío automático solo si está activado
+  if (!store.access_token) return { fetched: 0, sent: 0 };
 
   // 1) Traer checkouts abandonados recientes y guardarlos (idempotente)
   let fetched = 0;
@@ -38,7 +39,9 @@ async function syncAbandoned(store) {
     if (list.length < 100) break;
   }
 
-  // 2) Enviar mensajes a los que cumplen la demora
+  if (!cfg.enabled) return { fetched, sent: 0 };
+
+  // 2) Enviar recordatorios a los que cumplen la demora
   const delay = Number(cfg.delayMinutes || 60);
   const maxAge = Number(cfg.maxAgeHours || 48);
   const since = cfg.enabledAt || new Date().toISOString();
@@ -54,34 +57,103 @@ async function syncAbandoned(store) {
     [store.id, String(delay)]
   );
   let sent = 0;
+  const ch = channelsOf(cfg);
   for (const cart of rows) {
     const to = msg.normalizePhone(cart.phone, cfg.defaultCountry || '54');
-    if (!to) {
-      await query(`UPDATE abandoned_carts SET status='skipped', error='sin teléfono válido' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
+    if (!(ch.whatsapp && to) && !(ch.email && cart.email)) {
+      await query(`UPDATE abandoned_carts SET status='skipped', error='sin teléfono ni email' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
       continue;
     }
-    // ¿Ya compró? (pedido con el mismo email/teléfono después del carrito)
+    // ¿Ya compró? (pedido con el mismo email después del carrito)
     if (await alreadyBought(store, cart)) {
       await query(`UPDATE abandoned_carts SET status='skipped', error='ya compró' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
       continue;
     }
-    const products = cart.products || [];
-    const vars = {
-      name: (cart.name || '').split(' ')[0] || 'Hola',
-      url: cart.url || '',
-      product: products[0] ? products[0].name : '',
-      total: cart.total != null ? Number(cart.total).toLocaleString('es-AR') : '',
-      store: store.name || ''
-    };
-    try {
-      await msg.sendWhatsAppTemplate(store.id, to, cfg.template, vars, 'abandoned_cart');
-      await query(`UPDATE abandoned_carts SET status='sent', sent_at=now(), error=NULL WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
-      sent++;
-    } catch (e) {
-      await query(`UPDATE abandoned_carts SET status='failed', error=$3 WHERE store_id=$1 AND id=$2`, [store.id, cart.id, e.message.slice(0, 300)]);
-    }
+    const r = await sendReminder(store, cart, cfg, ch);
+    if (r.ok) sent++;
   }
   return { fetched, sent };
+}
+
+function channelsOf(cfg, only) {
+  if (only === 'whatsapp') return { whatsapp: true, email: false };
+  if (only === 'email') return { whatsapp: false, email: true };
+  return { whatsapp: cfg.whatsapp !== false && msg.whatsappConfigured(), email: cfg.email !== false && msg.emailConfigured() };
+}
+
+const escH = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function moneyAR(n) { const v = Number(n); return isFinite(v) && v > 0 ? '$' + v.toLocaleString('es-AR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) : ''; }
+
+function cartEmail(store, cart, cfg, vars) {
+  const name = escH(store.name || '');
+  const intro = escH(msg.fill(cfg.emailText || 'Hola {name}, dejaste estos productos en tu carrito. Terminá tu compra antes de que se agoten.', vars)).replace(/\n/g, '<br>');
+  const items = (cart.products || []).slice(0, 6).map((p) => `
+    <tr><td style="padding:8px 0;width:64px">${/^https?:|^\/\//.test(p.image || '') ? `<img src="${escH(String(p.image).replace(/^\/\//, 'https://'))}" width="56" height="56" style="border-radius:8px;object-fit:cover;display:block" alt="">` : ''}</td>
+    <td style="padding:8px 10px;font-size:14px">${escH(p.name)}${p.quantity > 1 ? ` <span style="color:#888">×${p.quantity}</span>` : ''}</td>
+    <td style="padding:8px 0;font-size:14px;text-align:right;white-space:nowrap">${moneyAR(Number(p.price) * (Number(p.quantity) || 1))}</td></tr>`).join('');
+  const code = String(cfg.couponCode || '').trim();
+  return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;color:#222">
+    <h2 style="margin:0 0 10px">${escH(msg.fill(cfg.emailTitle || '¿Te olvidaste algo?', vars))}</h2>
+    <p style="font-size:15px;line-height:1.5;margin:0 0 18px">${intro}</p>
+    <table style="width:100%;border-collapse:collapse;border-top:1px solid #eee;border-bottom:1px solid #eee">${items}</table>
+    ${cart.total ? `<p style="text-align:right;font-size:16px;margin:12px 0 0"><b>Total: ${moneyAR(cart.total)}</b></p>` : ''}
+    ${code ? `<p style="font-size:15px;margin:20px 0 0;text-align:center">Usá el código <b style="border:2px dashed #222;border-radius:8px;padding:4px 10px;letter-spacing:1px">${escH(code)}</b> y llevátelo con descuento.</p>` : ''}
+    ${cart.url ? `<p style="text-align:center;margin:26px 0"><a href="${escH(cart.url)}" style="background:#222;color:#fff;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px">${escH(cfg.emailButton || 'Terminar mi compra')}</a></p>` : ''}
+    <p style="font-size:12px;color:#888;text-align:center">${name}</p></div>`;
+}
+
+// Manda el recordatorio por los canales indicados y deja registrado el resultado
+async function sendReminder(store, cart, cfg, ch) {
+  const products = cart.products || [];
+  const vars = {
+    name: (cart.name || '').split(' ')[0] || 'Hola',
+    url: cart.url || '',
+    product: products[0] ? products[0].name : '',
+    total: cart.total != null ? Number(cart.total).toLocaleString('es-AR') : '',
+    store: store.name || '',
+    code: cfg.couponCode || ''
+  };
+  const via = [], errors = [];
+  const to = msg.normalizePhone(cart.phone, cfg.defaultCountry || '54');
+  if (ch.whatsapp) {
+    if (!to) errors.push('WhatsApp: sin teléfono válido');
+    else {
+      try { await msg.sendWhatsAppTemplate(store.id, to, cfg.template || { name: 'carrito_abandonado', language: 'es_AR', params: ['{name}', '{url}'] }, vars, 'abandoned_cart'); via.push('whatsapp'); }
+      catch (e) { errors.push('WhatsApp: ' + e.message); }
+    }
+  }
+  if (ch.email) {
+    if (!cart.email) errors.push('Email: sin email');
+    else {
+      try { await msg.sendEmail(store.id, cart.email, msg.fill(cfg.emailSubject || '¿Te olvidaste algo en tu carrito, {name}?', vars), cartEmail(store, cart, cfg, vars), 'abandoned_cart'); via.push('email'); }
+      catch (e) { errors.push('Email: ' + e.message); }
+    }
+  }
+  const err = errors.length ? errors.join(' · ').slice(0, 300) : null;
+  if (via.length) {
+    await query(`UPDATE abandoned_carts SET status=CASE WHEN status='recovered' THEN status ELSE 'sent' END, sent_at=now(), error=$3,
+                 sent_via=$4, reminders=reminders+1 WHERE store_id=$1 AND id=$2`, [store.id, cart.id, err, via.join(',')]);
+  } else {
+    await query(`UPDATE abandoned_carts SET status=CASE WHEN status IN ('sent','recovered') THEN status ELSE 'failed' END, error=$3
+                 WHERE store_id=$1 AND id=$2`, [store.id, cart.id, err || 'sin canales para enviar']);
+  }
+  return { ok: via.length > 0, via, error: err };
+}
+
+// Envío manual desde el panel (no importa la demora ni la antigüedad del carrito)
+async function remindNow(store, cartId, only) {
+  const cfg = cfgOf(store).abandoned || {};
+  const { rows } = await query('SELECT * FROM abandoned_carts WHERE store_id=$1 AND id=$2', [store.id, cartId]);
+  const cart = rows[0];
+  if (!cart) throw Object.assign(new Error('Carrito no encontrado'), { status: 404 });
+  if (cart.status === 'recovered') throw new Error('Este carrito ya se recuperó: el cliente compró.');
+  if (await alreadyBought(store, cart)) {
+    await query(`UPDATE abandoned_carts SET status='skipped', error='ya compró' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
+    throw new Error('Este cliente ya compró después de dejar el carrito.');
+  }
+  const r = await sendReminder(store, cart, cfg, channelsOf(cfg, only));
+  if (!r.ok) throw new Error(r.error || 'No se pudo enviar');
+  return r;
 }
 
 async function alreadyBought(store, cart) {
@@ -210,4 +282,4 @@ function start() {
   setInterval(tick, minutes * 60000);
 }
 
-module.exports = { start, tick, syncAbandoned, handleOrderCreated, processRestockForProduct, restockSweep };
+module.exports = { start, tick, syncAbandoned, remindNow, handleOrderCreated, processRestockForProduct, restockSweep };
