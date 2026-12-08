@@ -700,8 +700,18 @@
       var p = prizes[idx] || {};
       return { index: idx, label: p.label || '', code: p.code || (cfg.mode === 'coupon' ? 'BIENVENIDA' : 'PREMIO10'), none: p.type === 'none', expires: null };
     }
-    if (!SERVER || PREVIEW) return new Promise(function (r) { setTimeout(function () { r(local()); }, 400); });
+    if (!SERVER || PREVIEW) return new Promise(function (r) { setTimeout(function () { var x = local(); if (data.pre) { x.index = data.pre.index; x.label = data.pre.label; x.none = data.pre.none; } r(x); }, 400); });
     return postJSON('/api/lead', data);
+  }
+  // Raspá primero: pedimos el premio al abrir (o reusamos el que ya rasparon)
+  function getScratch(cfg, variant, prizes) {
+    var saved = store.get('scr');
+    if (saved && saved.label != null && !PREVIEW) return Promise.resolve(saved);
+    if (!SERVER || PREVIEW) {
+      var i = pickPrize(prizes), p = prizes[i] || {};
+      return Promise.resolve({ index: i, label: p.label || '', none: p.type === 'none', token: '' });
+    }
+    return postJSON('/api/scratch', { variant: variant }).then(function (r) { store.set('scr', r); return r; });
   }
   function scratchCard(prizeHTML, onReveal) {
     // El premio arranca oculto y la tarjeta ya es plateada: así no se ve ni un instante antes de que la capa para raspar esté dibujada
@@ -771,7 +781,7 @@
       wheelWrap = el('div', { 'class': 'tw-wheel-wrap', html: '<div class="tw-pin"></div>' + wheelSVG(prizes) + '<div class="tw-hub"></div>' });
       stage.appendChild(wheelWrap);
     } else if (mode === 'scratch') {
-      stage.appendChild(el('div', { 'class': 'tw-scratch tw-scratch-preview', text: '🪙 ? ? ?' }));
+      stage.appendChild(el('div', { 'class': 'tw-scratch tw-scratch-cover' }));
     } else if (!img) {
       stage.appendChild(el('div', { 'class': 'tw-gift', text: '🎁' }));
     }
@@ -793,13 +803,59 @@
       popupOpen = false;
       if (!finished) { emit('popup_close', { v: variant }); showLauncher(); }
     } });
-    setTimeout(function () { try { emailIn.focus({ preventScroll: true }); } catch (e) {} }, 250);
+
+    var pre = null; // premio ya raspado (modo raspadita)
+    if (mode === 'scratch') {
+      form.style.display = 'none';
+      sub.textContent = 'Pasá el dedo o el mouse por la tarjeta para descubrir tu premio 👆';
+      var afterReveal = function () {
+        if (pre.none) {
+          title.textContent = '¡Casi!';
+          sub.textContent = 'Esta vez no hubo premio. Dejanos tu email y te avisamos de nuestras promos.';
+          submit.textContent = 'Quiero recibir promos';
+        } else {
+          title.textContent = '¡Ganaste ' + pre.label + '!';
+          sub.textContent = 'Dejanos tu email para recibir tu código y usarlo en tu compra.';
+          submit.textContent = 'Quiero mi descuento';
+        }
+        form.style.display = '';
+        setTimeout(function () { try { emailIn.focus({ preventScroll: true }); } catch (e) {} }, 200);
+      };
+      getScratch(cfg, variant, prizes).then(function (r) {
+        pre = r;
+        var html = r.none ? '<b>😅</b><span>Seguí participando</span>' : '<b>' + esc(r.label) + '</b><span>¡Es tuyo!</span>';
+        stage.innerHTML = '';
+        if (r.revealed) { // ya la había raspado: se muestra descubierta
+          stage.appendChild(el('div', { 'class': 'tw-scratch' }, [el('div', { 'class': 'tw-scratch-prize', html: html })]));
+          afterReveal();
+        } else {
+          stage.appendChild(scratchCard(html, function () {
+            emit('scratch_reveal', null);
+            if (!PREVIEW) { r.revealed = true; store.set('scr', r); }
+            afterReveal();
+          }));
+        }
+      }).catch(function () {
+        // sin conexión con el servidor: volvemos al flujo de dejar el email primero
+        mode = 'coupon'; pre = null; stage.innerHTML = '';
+        sub.textContent = cfg.subtitle; form.style.display = '';
+      });
+    } else {
+      setTimeout(function () { try { emailIn.focus({ preventScroll: true }); } catch (e) {} }, 250);
+    }
 
     function showResult(res) {
       finished = true;
       if (!PREVIEW) store.set('pop_done', true);
       var l = $('.tw-launch'); if (l) l.remove();
-      if (res.none) {
+      if (res.repeat && pre && res.label !== pre.label) {
+        title.textContent = 'Este email ya participó';
+        sub.textContent = res.code ? 'Tu premio es ' + res.label + '. Usá este código al finalizar tu compra:' : 'Ya tenías tu premio asignado.';
+        if (res.code) body.appendChild(codeBox(res.code));
+      } else if (res.none && mode === 'scratch') {
+        title.textContent = '¡Listo!';
+        sub.textContent = 'Te vamos a avisar de nuestras promos y novedades.';
+      } else if (res.none) {
         title.textContent = '¡Casi!';
         sub.textContent = 'Esta vez no hubo premio, pero vas a recibir nuestras novedades y descuentos.';
       } else if (!res.code) {
@@ -822,10 +878,12 @@
       submit.disabled = true; submit.textContent = 'Un momento…';
       requestPrize({
         email: email, name: nameIn ? nameIn.value.trim() : '', phone: phoneIn ? phoneIn.value.trim() : '',
-        variant: variant, mode: mode, page: location.href.split('?')[0]
+        variant: variant, mode: mode, page: location.href.split('?')[0], token: pre ? pre.token : '', pre: PREVIEW ? pre : undefined
       }, merge(cfg, { mode: mode, prizes: prizes })).then(function (res) {
         emit('lead', { v: variant });
         form.remove();
+        if (!PREVIEW) store.set('scr', null);
+        if (mode === 'scratch') { showResult(res); return; }
         if (mode === 'wheel' && res.index != null && wheelWrap) {
           var n = prizes.length, seg = 360 / n;
           var deg = 360 * 6 - res.index * seg + (Math.random() - 0.5) * seg * 0.6;
@@ -1783,7 +1841,7 @@
   window.TiendaWidgets = {
     config: C, style: STYLE,
     showPopup: function () { openPopup(); },
-    reset: function () { ['cd_end', 'cd_closed', 'pop_seen', 'pop_done', 'ab', 'style_sent'].forEach(function (k) { try { localStorage.removeItem('tw_' + k); } catch (e) {} }); }
+    reset: function () { ['cd_end', 'cd_closed', 'pop_seen', 'pop_done', 'ab', 'style_sent', 'scr'].forEach(function (k) { try { localStorage.removeItem('tw_' + k); } catch (e) {} }); }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

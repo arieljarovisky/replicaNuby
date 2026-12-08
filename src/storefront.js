@@ -82,6 +82,37 @@ function couponEmail(store, label, code, expires) {
  * Registra el lead, decide el premio en el servidor y genera el cupón.
  * Un email solo puede participar una vez: si repite, recibe el mismo premio.
  */
+// Raspá primero: el premio se decide acá y viaja firmado hasta que dejan el email
+const PRIZE_SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update('nb:' + (process.env.ADMIN_PASSWORD || '')).digest('hex');
+const tokSig = (base) => crypto.createHmac('sha256', PRIZE_SECRET).update('prize:' + base).digest('hex').slice(0, 32);
+function prizeToken(storeId, variant, index) {
+  const base = `${storeId}.${variant}.${index}.${Date.now() + 7 * 86400000}`;
+  return `${base}.${tokSig(base)}`;
+}
+function readPrizeToken(store, t) {
+  const parts = String(t || '').split('.');
+  if (parts.length !== 5) return null;
+  const base = parts.slice(0, 4).join('.'), sig = parts[4];
+  const good = tokSig(base);
+  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  if (parts[0] !== String(store.id) || Number(parts[3]) < Date.now()) return null;
+  return { variant: parts[1] === 'B' ? 'B' : 'A', index: Number(parts[2]) };
+}
+function popupSetup(store, wantVariant) {
+  const cfg = popupCfg(store);
+  const variant = wantVariant === 'B' && cfg.ab && cfg.ab.enabled ? 'B' : 'A';
+  let mode = variant === 'B' ? (cfg.ab.mode || cfg.mode || DEFAULT_MODE) : (cfg.mode || DEFAULT_MODE);
+  const prizes = (Array.isArray(cfg.prizes) ? cfg.prizes : DEFAULT_PRIZES).filter((p) => p && p.label);
+  if (mode === 'wheel' && prizes.length < 2) mode = 'coupon';
+  return { cfg, variant, mode, prizes };
+}
+function scratchPrize(store, b) {
+  const { variant, prizes } = popupSetup(store, b && b.variant);
+  if (!prizes.length) throw new Error('No hay premios configurados');
+  const index = pickIndex(prizes);
+  return { index, label: prizes[index].label, none: prizes[index].type === 'none', token: prizeToken(store.id, variant, index) };
+}
+
 async function handleLead(store, b) {
   const email = String(b.email || '').trim().toLowerCase().slice(0, 200);
   const prev = await query('SELECT * FROM leads WHERE store_id=$1 AND email=$2', [store.id, email]);
@@ -90,13 +121,10 @@ async function handleLead(store, b) {
     return { index: r.prize_index, label: r.prize, code: r.code, expires: r.expires_at, none: !r.code && r.prize_none, repeat: true };
   }
 
-  const cfg = popupCfg(store);
-  const variant = b.variant === 'B' && cfg.ab && cfg.ab.enabled ? 'B' : 'A';
-  let mode = variant === 'B' ? (cfg.ab.mode || cfg.mode || DEFAULT_MODE) : (cfg.mode || DEFAULT_MODE);
-  const prizes = (Array.isArray(cfg.prizes) ? cfg.prizes : DEFAULT_PRIZES).filter((p) => p && p.label);
+  const tok = readPrizeToken(store, b.token); // premio que ya rasparon antes de dejar el email
+  const { cfg, variant, mode, prizes } = popupSetup(store, tok ? tok.variant : b.variant);
   if (!prizes.length) throw new Error('No hay premios configurados');
-  if (mode === 'wheel' && prizes.length < 2) mode = 'coupon';
-  const index = mode === 'coupon' ? 0 : pickIndex(prizes);
+  const index = tok && tok.index >= 0 && tok.index < prizes.length ? tok.index : mode === 'coupon' ? 0 : pickIndex(prizes);
   const prize = prizes[index];
   const none = prize.type === 'none';
 
@@ -266,4 +294,4 @@ async function categories(store) {
   });
 }
 
-module.exports = { handleLead, createCoupon, liveViewers, recentSales, products, productTags, productNames, productCategories, categories, DEFAULT_PRIZES };
+module.exports = { handleLead, scratchPrize, createCoupon, liveViewers, recentSales, products, productTags, productNames, productCategories, categories, DEFAULT_PRIZES };

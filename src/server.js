@@ -254,6 +254,14 @@ app.post('/api/e', rateLimit(240), asyncH(async (req, res) => {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+app.post('/api/scratch', rateLimit(20), asyncH(async (req, res) => {
+  let b = req.body;
+  if (typeof b === 'string') { try { b = JSON.parse(b); } catch { return res.sendStatus(400); } }
+  const store = await getStore(b && b.s);
+  if (!store) return res.status(404).json({ error: 'tienda' });
+  try { res.json(sf.scratchPrize(store, b)); } catch (e) { res.status(400).json({ error: e.message }); }
+}));
+
 app.post('/api/lead', rateLimit(10), asyncH(async (req, res) => {
   let b = req.body;
   if (typeof b === 'string') { try { b = JSON.parse(b); } catch { return res.sendStatus(400); } }
