@@ -2,6 +2,7 @@
 const { query } = require('./db');
 const tn = require('./tiendanube');
 const msg = require('./messaging');
+const sf = require('./storefront');
 
 function cfgOf(store) { return store.config || {}; }
 
@@ -84,36 +85,64 @@ function channelsOf(cfg, only) {
 const escH = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function moneyAR(n) { const v = Number(n); return isFinite(v) && v > 0 ? '$' + v.toLocaleString('es-AR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) : ''; }
 
-function cartEmail(store, cart, cfg, vars) {
+function cartEmail(store, cart, cfg, vars, coupon) {
   const name = escH(store.name || '');
   const intro = escH(msg.fill(cfg.emailText || 'Hola {name}, dejaste estos productos en tu carrito. Terminá tu compra antes de que se agoten.', vars)).replace(/\n/g, '<br>');
   const items = (cart.products || []).slice(0, 6).map((p) => `
     <tr><td style="padding:8px 0;width:64px">${/^https?:|^\/\//.test(p.image || '') ? `<img src="${escH(String(p.image).replace(/^\/\//, 'https://'))}" width="56" height="56" style="border-radius:8px;object-fit:cover;display:block" alt="">` : ''}</td>
     <td style="padding:8px 10px;font-size:14px">${escH(p.name)}${p.quantity > 1 ? ` <span style="color:#888">×${p.quantity}</span>` : ''}</td>
     <td style="padding:8px 0;font-size:14px;text-align:right;white-space:nowrap">${moneyAR(Number(p.price) * (Number(p.quantity) || 1))}</td></tr>`).join('');
-  const code = String(cfg.couponCode || '').trim();
+  const code = coupon ? coupon.code : '';
   return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;color:#222">
     <h2 style="margin:0 0 10px">${escH(msg.fill(cfg.emailTitle || '¿Te olvidaste algo?', vars))}</h2>
     <p style="font-size:15px;line-height:1.5;margin:0 0 18px">${intro}</p>
     <table style="width:100%;border-collapse:collapse;border-top:1px solid #eee;border-bottom:1px solid #eee">${items}</table>
     ${cart.total ? `<p style="text-align:right;font-size:16px;margin:12px 0 0"><b>Total: ${moneyAR(cart.total)}</b></p>` : ''}
-    ${code ? `<p style="font-size:15px;margin:20px 0 0;text-align:center">Usá el código <b style="border:2px dashed #222;border-radius:8px;padding:4px 10px;letter-spacing:1px">${escH(code)}</b> y llevátelo con descuento.</p>` : ''}
+    ${code ? `<div style="margin:22px 0 0;text-align:center;background:#f6f6f6;border-radius:12px;padding:18px">
+      <p style="font-size:16px;margin:0 0 10px">${coupon.pct ? `Te regalamos un <b>${coupon.pct}% OFF</b> para terminar tu compra` : 'Usá este código y llevátelo con descuento'}</p>
+      <div style="display:inline-block;border:2px dashed #222;border-radius:10px;padding:10px 20px;font-size:20px;font-weight:bold;letter-spacing:2px;background:#fff">${escH(code)}</div>
+      ${vars.expires ? `<p style="font-size:12px;color:#777;margin:10px 0 0">Válido hasta el ${escH(vars.expires)} · un solo uso</p>` : ''}</div>` : ''}
     ${cart.url ? `<p style="text-align:center;margin:26px 0"><a href="${escH(cart.url)}" style="background:#222;color:#fff;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px">${escH(cfg.emailButton || 'Terminar mi compra')}</a></p>` : ''}
     <p style="font-size:12px;color:#888;text-align:center">${name}</p></div>`;
+}
+
+// Descuento según el monto del carrito: la escala más alta que alcance
+function tierFor(cfg, total) {
+  const tiers = (Array.isArray(cfg.discountTiers) ? cfg.discountTiers : [])
+    .map((t) => ({ min: Number(t.min) || 0, pct: Number(t.pct) || 0 }))
+    .filter((t) => t.pct > 0 && t.pct < 100).sort((a, b) => a.min - b.min);
+  let best = null;
+  for (const t of tiers) if ((Number(total) || 0) >= t.min) best = t;
+  return best;
+}
+
+// Cupón único por carrito (se crea una sola vez y se reusa si se reenvía)
+async function couponFor(store, cart, cfg) {
+  if (!cfg.autoCoupon) return cfg.couponCode ? { code: String(cfg.couponCode).trim(), pct: null, expires: null } : null;
+  if (cart.coupon_code) return { code: cart.coupon_code, pct: cart.coupon_pct != null ? Number(cart.coupon_pct) : null, expires: cart.coupon_expires };
+  const t = tierFor(cfg, cart.total);
+  if (!t) return null;
+  const c = await sf.createCoupon(store, { type: 'percentage', value: t.pct }, { prefix: cfg.couponPrefix || 'VOLVE', days: cfg.couponDays || 3 });
+  await query('UPDATE abandoned_carts SET coupon_code=$3, coupon_pct=$4, coupon_expires=$5 WHERE store_id=$1 AND id=$2', [store.id, cart.id, c.code, t.pct, c.expires]);
+  return { code: c.code, pct: t.pct, expires: c.expires };
 }
 
 // Manda el recordatorio por los canales indicados y deja registrado el resultado
 async function sendReminder(store, cart, cfg, ch) {
   const products = cart.products || [];
+  let coupon = null, couponErr = null;
+  try { coupon = await couponFor(store, cart, cfg); } catch (e) { couponErr = 'Cupón: ' + e.message; }
   const vars = {
     name: (cart.name || '').split(' ')[0] || 'Hola',
     url: cart.url || '',
     product: products[0] ? products[0].name : '',
     total: cart.total != null ? Number(cart.total).toLocaleString('es-AR') : '',
     store: store.name || '',
-    code: cfg.couponCode || ''
+    code: coupon ? coupon.code : '',
+    discount: coupon && coupon.pct ? coupon.pct + '%' : '',
+    expires: coupon && coupon.expires ? new Date(coupon.expires).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : ''
   };
-  const via = [], errors = [];
+  const via = [], errors = couponErr ? [couponErr] : [];
   const to = msg.normalizePhone(cart.phone, cfg.defaultCountry || '54');
   if (ch.whatsapp) {
     if (!to) errors.push('WhatsApp: sin teléfono válido');
@@ -125,7 +154,7 @@ async function sendReminder(store, cart, cfg, ch) {
   if (ch.email) {
     if (!cart.email) errors.push('Email: sin email');
     else {
-      try { await msg.sendEmail(store.id, cart.email, msg.fill(cfg.emailSubject || '¿Te olvidaste algo en tu carrito, {name}?', vars), cartEmail(store, cart, cfg, vars), 'abandoned_cart'); via.push('email'); }
+      try { await msg.sendEmail(store.id, cart.email, msg.fill(cfg.emailSubject || '¿Te olvidaste algo en tu carrito, {name}?', vars), cartEmail(store, cart, cfg, vars, coupon), 'abandoned_cart'); via.push('email'); }
       catch (e) { errors.push('Email: ' + e.message); }
     }
   }

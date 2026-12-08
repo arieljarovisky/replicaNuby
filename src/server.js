@@ -579,7 +579,7 @@ admin.get('/stores/:id/restock', asyncH(async (req, res) => {
 
 admin.get('/stores/:id/carts', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
-  const { rows } = await query(`SELECT id::text AS id, email, phone, name, total, url, products, tn_created_at, status, sent_at, sent_via, reminders, error, recovered_total
+  const { rows } = await query(`SELECT id::text AS id, email, phone, name, total, url, products, tn_created_at, status, sent_at, sent_via, reminders, error, recovered_total, coupon_code, coupon_pct
                                 FROM abandoned_carts WHERE store_id=$1 ORDER BY tn_created_at DESC NULLS LAST LIMIT 300`, [s.id]);
   res.json(rows);
 }));

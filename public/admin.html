@@ -855,10 +855,16 @@
     { k: 'emailTitle', l: 'Título del email', t: 'text', full: 1, def: '¿Te olvidaste algo?', when: ['email', true] },
     { k: 'emailText', l: 'Texto del email', t: 'textarea', full: 1, def: 'Hola {name}, dejaste estos productos en tu carrito. Terminá tu compra antes de que se agoten.', when: ['email', true] },
     { k: 'emailButton', l: 'Texto del botón', t: 'text', def: 'Terminar mi compra', when: ['email', true] },
-    { k: 'couponCode', l: 'Código de descuento a ofrecer (opcional)', t: 'text', help: 'Tiene que existir en Tiendanube → Descuentos. Se muestra en el email y como {code} en WhatsApp.' },
+    { k: 'autoCoupon', l: 'Generar un cupón único según el monto del carrito', t: 'bool', full: 1, def: false },
+    { k: 'discountTiers', l: 'Descuento según el total del carrito', t: 'rows', full: 1, when: ['autoCoupon', true], def: [{ min: 0, pct: 5 }, { min: 50000, pct: 10 }, { min: 100000, pct: 15 }], add: { min: 150000, pct: 20 },
+      cols: [{ k: 'min', l: 'Carrito desde ($)', t: 'number', w: '1fr' }, { k: 'pct', l: '% de descuento', t: 'number', w: '1fr' }],
+      help: 'Se usa la escala más alta que alcance el carrito. Si no alcanza ninguna, se manda sin cupón.' },
+    { k: 'couponDays', l: 'El cupón vence a los (días)', t: 'number', def: 3, when: ['autoCoupon', true] },
+    { k: 'couponPrefix', l: 'Prefijo del cupón', t: 'text', def: 'VOLVE', when: ['autoCoupon', true], help: 'Ej.: VOLVE7K3P9Q. Un solo uso, no se suma con otros descuentos.' },
+    { k: 'couponCode', l: 'Código fijo a ofrecer (opcional)', t: 'text', when: ['autoCoupon', false], help: 'Tiene que existir en Tiendanube → Descuentos. Se muestra en el email y como {code} en WhatsApp.' },
     { k: 'template.name', l: 'Plantilla de WhatsApp', t: 'text', def: 'carrito_abandonado', help: 'Nombre exacto de la plantilla aprobada en Meta', when: ['whatsapp', true] },
     { k: 'template.language', l: 'Idioma', t: 'text', def: 'es_AR', when: ['whatsapp', true] },
-    { k: 'template.params', l: 'Variables, en orden', t: 'list', full: 1, def: ['{name}', '{url}'], help: 'Disponibles: {name} {product} {total} {url} {store} {code}', when: ['whatsapp', true] }
+    { k: 'template.params', l: 'Variables, en orden', t: 'list', full: 1, def: ['{name}', '{url}'], help: 'Disponibles: {name} {product} {total} {url} {store} {code} {discount} {expires}', when: ['whatsapp', true] }
   ];
   views.carts = function () {
     if (!state.store) return noStore();
@@ -892,6 +898,7 @@
           (r.email ? '<button class="btn ghost small" data-remind="' + esc(r.id) + '" data-ch="email" type="button">✉️ Email</button> ' : '') +
           (r.phone ? '<button class="btn ghost small" data-remind="' + esc(r.id) + '" data-ch="whatsapp" type="button">💬 WhatsApp</button>' : '') ||
           '<span class="muted">Sin contacto</span>';
+        if (r.coupon_code) sentTxt += '<br><span class="muted">Cupón ' + esc(r.coupon_code) + (r.coupon_pct ? ' · ' + Number(r.coupon_pct) + '%' : '') + '</span>';
         return '<tr><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '') + '<br><span class="muted">' + esc(r.email || '') + (r.email && r.phone ? '<br>' : '') + esc(r.phone || '') + '</span></td><td>' + (r.products || []).map(function (p) { return esc(p.name) + (p.quantity > 1 ? ' ×' + p.quantity : ''); }).join('<br>') + '</td><td class="num">' + money(r.total) + '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + sentTxt + (r.recovered_total ? '<br><span class="muted">' + money(r.recovered_total) + '</span>' : '') + (r.error && r.status !== 'recovered' ? '<br><span class="muted">' + esc(r.error) + '</span>' : '') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
       }).join('') + '</table>' : '<div class="empty">Todavía no hay carritos registrados.' + (state.store.connected ? ' Tocá "Revisar ahora" para traerlos de Tiendanube.' : ' Conectá la tienda primero.') + '</div>';
       t.querySelectorAll('[data-remind]').forEach(function (b) {
