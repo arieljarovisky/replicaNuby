@@ -85,13 +85,36 @@ async function graphGet(path) {
   if (!res.ok) throw new Error((data.error && data.error.message) || `HTTP ${res.status}`);
   return data;
 }
+let wabaCache = null;
 async function wabaId() {
   if (process.env.WA_WABA_ID) return process.env.WA_WABA_ID;
-  const tok = encodeURIComponent(process.env.WA_TOKEN);
-  const d = await graphGet(`debug_token?input_token=${tok}`);
-  const sc = ((d.data && d.data.granular_scopes) || []).find((x) => /whatsapp_business_(management|messaging)/.test(x.scope) && x.target_ids && x.target_ids.length);
-  if (!sc) throw new Error('No encontré la cuenta de WhatsApp Business');
-  return sc.target_ids[0];
+  if (wabaCache) return wabaCache;
+  const tried = [];
+  // 1) Permisos del token
+  try {
+    const d = await graphGet(`debug_token?input_token=${encodeURIComponent(process.env.WA_TOKEN)}`);
+    const ids = [];
+    ((d.data && d.data.granular_scopes) || []).forEach((x) => { if (/whatsapp/.test(x.scope)) (x.target_ids || []).forEach((i) => ids.push(i)); });
+    if (ids.length) return (wabaCache = ids[0]);
+    tried.push('token sin cuentas');
+  } catch (e) { tried.push('token: ' + e.message); }
+  // 2) Cuentas de WhatsApp de los negocios del token, buscando la que tiene nuestro número
+  try {
+    const b = await graphGet('me/businesses?fields=id&limit=20');
+    for (const biz of b.data || []) {
+      for (const edge of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
+        let w; try { w = await graphGet(`${biz.id}/${edge}?fields=id&limit=50`); } catch (e) { continue; }
+        for (const acc of w.data || []) {
+          try {
+            const ph = await graphGet(`${acc.id}/phone_numbers?fields=id&limit=50`);
+            if ((ph.data || []).some((x) => String(x.id) === String(process.env.WA_PHONE_NUMBER_ID))) return (wabaCache = acc.id);
+          } catch (e) { /* sigue */ }
+        }
+      }
+    }
+    tried.push('negocios sin la cuenta');
+  } catch (e) { tried.push('negocios: ' + e.message); }
+  throw new Error('No encontré la cuenta de WhatsApp Business (' + tried.join(' · ') + '). Cargá WA_WABA_ID en Railway.');
 }
 async function getTemplate(name, language) {
   if (!whatsappConfigured()) throw new Error('WhatsApp no configurado');
