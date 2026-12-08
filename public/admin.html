@@ -108,6 +108,9 @@
   .swatch{display:inline-flex;align-items:center;gap:8px;margin-right:14px}.swatch i{width:22px;height:22px;border-radius:6px;border:1px solid var(--line);display:inline-block}
   @media(max-width:1100px){.ed{grid-template-columns:1fr}.prev{position:static}}
   @media(max-width:860px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.fields,.grid2{grid-template-columns:1fr}main{padding:18px}.savebar{left:0}}
+.bulk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line,#eee);position:sticky;top:0;background:var(--card,#fff);z-index:2}
+.bulk-count{margin-left:8px;font-weight:600}.bulk-acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+tr.picked td{background:rgba(59,130,246,.06)}
 </style>
 </head>
 <body>
@@ -909,7 +912,11 @@
     view.appendChild(t);
     api('/stores/' + state.store.id + '/carts').then(function (rows) {
       var VIA = { whatsapp: 'WhatsApp', email: 'email' };
-      t.innerHTML = rows.length ? '<table><tr><th>Fecha</th><th>Cliente</th><th>Productos</th><th class="num">Total</th><th>Estado</th><th>Enviar ahora</th></tr>' + rows.map(function (r) {
+      var sel = {}; // carritos seleccionados
+      var canPick = function (r) { return r.status !== 'recovered' && (r.email || r.phone); };
+      t.innerHTML = rows.length ? '<div class="bulk-bar"><span class="muted">Seleccionar:</span> <button type="button" class="btn ghost small" data-pick="all">Todos</button> <button type="button" class="btn ghost small" data-pick="unsent">Sin enviar</button> <button type="button" class="btn ghost small" data-pick="none">Ninguno</button>' +
+        '<span class="bulk-count muted"></span><span class="bulk-acts"><button type="button" class="btn small" data-bulk="email">✉️ Enviar email</button> <button type="button" class="btn small" data-bulk="whatsapp">💬 Enviar WhatsApp</button> <button type="button" class="btn small" data-bulk="both">✉️ + 💬 Los dos</button></span></div>' +
+        '<table><tr><th style="width:30px"><input type="checkbox" class="pick-all" aria-label="Seleccionar todos"></th><th>Fecha</th><th>Cliente</th><th>Productos</th><th class="num">Total</th><th>Estado</th><th>Enviar ahora</th></tr>' + rows.map(function (r) {
         var tg = tags[r.status] || ['', r.status];
         var sentTxt = r.sent_at ? '<br><span class="muted">' + (r.sent_via ? 'Por ' + r.sent_via.split(',').map(function (v) { return VIA[v] || v; }).join(' y ') + ' · ' : '') + dt(r.sent_at) + (r.reminders > 1 ? ' · ' + r.reminders + ' envíos' : '') + '</span>' : '';
         var acts = r.status === 'recovered' ? '' :
@@ -917,8 +924,55 @@
           (r.phone ? '<button class="btn ghost small" data-remind="' + esc(r.id) + '" data-ch="whatsapp" type="button">💬 WhatsApp</button>' : '') ||
           '<span class="muted">Sin contacto</span>';
         if (r.coupon_code) sentTxt += '<br><span class="muted">Cupón ' + esc(r.coupon_code) + (r.coupon_pct ? ' · ' + Number(r.coupon_pct) + '%' : '') + '</span>';
-        return '<tr><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '') + '<br><span class="muted">' + esc(r.email || '') + (r.email && r.phone ? '<br>' : '') + esc(r.phone || '') + '</span></td><td>' + (r.products || []).map(function (p) { return esc(p.name) + (p.quantity > 1 ? ' ×' + p.quantity : ''); }).join('<br>') + '</td><td class="num">' + money(r.total) + '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + sentTxt + (r.recovered_total ? '<br><span class="muted">' + money(r.recovered_total) + '</span>' : '') + (r.error && r.status !== 'recovered' ? '<br><span class="muted">' + esc(r.error) + '</span>' : '') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
+        return '<tr><td>' + (canPick(r) ? '<input type="checkbox" class="pick" data-id="' + esc(r.id) + '" aria-label="Seleccionar">' : '') + '</td><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '') + '<br><span class="muted">' + esc(r.email || '') + (r.email && r.phone ? '<br>' : '') + esc(r.phone || '') + '</span></td><td>' + (r.products || []).map(function (p) { return esc(p.name) + (p.quantity > 1 ? ' ×' + p.quantity : ''); }).join('<br>') + '</td><td class="num">' + money(r.total) + '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + sentTxt + (r.recovered_total ? '<br><span class="muted">' + money(r.recovered_total) + '</span>' : '') + (r.error && r.status !== 'recovered' ? '<br><span class="muted">' + esc(r.error) + '</span>' : '') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
       }).join('') + '</table>' : '<div class="empty">Todavía no hay carritos registrados.' + (state.store.connected ? ' Tocá "Revisar ahora" para traerlos de Tiendanube.' : ' Conectá la tienda primero.') + '</div>';
+      if (rows.length) {
+        var byId = {}; rows.forEach(function (r) { byId[r.id] = r; });
+        var boxes = [].slice.call(t.querySelectorAll('input.pick')), all = t.querySelector('.pick-all');
+        var count = t.querySelector('.bulk-count'), acts = t.querySelector('.bulk-acts');
+        var refresh = function () {
+          var n = Object.keys(sel).length;
+          boxes.forEach(function (c) { c.checked = !!sel[c.getAttribute('data-id')]; c.closest('tr').classList.toggle('picked', c.checked); });
+          all.checked = n > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
+          count.textContent = n ? n + ' seleccionado' + (n > 1 ? 's' : '') : '';
+          acts.style.display = n ? '' : 'none';
+        };
+        boxes.forEach(function (c) { c.onchange = function () { var id = c.getAttribute('data-id'); if (c.checked) sel[id] = 1; else delete sel[id]; refresh(); }; });
+        all.onchange = function () { sel = {}; if (all.checked) boxes.forEach(function (c) { sel[c.getAttribute('data-id')] = 1; }); refresh(); };
+        t.querySelectorAll('[data-pick]').forEach(function (b) {
+          b.onclick = function () {
+            var k = b.getAttribute('data-pick'); sel = {};
+            boxes.forEach(function (c) { var r = byId[c.getAttribute('data-id')]; if (k === 'all' || (k === 'unsent' && !r.sent_at)) sel[r.id] = 1; });
+            refresh();
+          };
+        });
+        t.querySelectorAll('[data-bulk]').forEach(function (b) {
+          b.onclick = function () {
+            var ch = b.getAttribute('data-bulk'), ids = Object.keys(sel);
+            var noun = ch === 'email' ? 'email' : ch === 'whatsapp' ? 'WhatsApp' : 'email y WhatsApp';
+            var already = ids.filter(function (id) { return byId[id].sent_at; }).length;
+            if (!confirm('¿Mandar el recordatorio por ' + noun + ' a ' + ids.length + ' cliente' + (ids.length > 1 ? 's' : '') + ' ahora?' + (already ? '\n\n' + already + ' ya recibieron un recordatorio antes y lo van a recibir de nuevo.' : '') + (cfg.autoCoupon ? '\n\nA cada uno se le crea su cupón según el monto del carrito.' : ''))) return;
+            var btns = [].slice.call(t.querySelectorAll('[data-bulk],[data-pick],input.pick,.pick-all'));
+            btns.forEach(function (x) { x.disabled = true; });
+            var ok = 0, bad = 0, errs = {}, done = 0;
+            var next = function () {
+              if (!ids.length) {
+                var top = Object.keys(errs).sort(function (a, b2) { return errs[b2] - errs[a]; })[0];
+                toast('Enviados: ' + ok + (bad ? ' · Sin enviar: ' + bad + (top ? ' (' + top + ')' : '') : ''));
+                return views.carts();
+              }
+              var chunk = ids.splice(0, 10);
+              count.textContent = 'Enviando… ' + done + ' de ' + (done + chunk.length + ids.length);
+              api('/stores/' + state.store.id + '/carts/remind-bulk', { method: 'POST', body: { ids: chunk, channel: ch } }).then(function (res) {
+                (res.results || []).forEach(function (x) { if (x.ok) ok++; else { bad++; errs[x.error] = (errs[x.error] || 0) + 1; } });
+                done += chunk.length; next();
+              }, function (e) { bad += chunk.length; errs[e.message] = (errs[e.message] || 0) + chunk.length; done += chunk.length; next(); });
+            };
+            next();
+          };
+        });
+        refresh();
+      }
       t.querySelectorAll('[data-remind]').forEach(function (b) {
         b.onclick = function () {
           var ch = b.getAttribute('data-ch');

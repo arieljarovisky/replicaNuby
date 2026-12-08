@@ -584,6 +584,15 @@ admin.get('/stores/:id/carts', asyncH(async (req, res) => {
   res.json(rows);
 }));
 
+admin.post('/stores/:id/carts/remind-bulk', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter((x) => /^\d{1,20}$/.test(x)).slice(0, 50);
+  if (!ids.length) return res.status(400).json({ error: 'No elegiste carritos' });
+  const only = ['whatsapp', 'email', 'both'].indexOf(b.channel) > -1 ? b.channel : 'both';
+  res.json({ results: await jobs.remindMany(s, ids, only) });
+}));
+
 admin.post('/stores/:id/carts/:cartId/remind', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   if (!/^\d{1,20}$/.test(req.params.cartId)) return res.status(400).json({ error: 'Carrito inválido' });

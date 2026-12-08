@@ -79,6 +79,7 @@ async function syncAbandoned(store) {
 function channelsOf(cfg, only) {
   if (only === 'whatsapp') return { whatsapp: true, email: false };
   if (only === 'email') return { whatsapp: false, email: true };
+  if (only === 'both') return { whatsapp: true, email: true };
   return { whatsapp: cfg.whatsapp !== false && msg.whatsappConfigured(), email: cfg.email !== false && msg.emailConfigured() };
 }
 
@@ -180,9 +181,22 @@ async function remindNow(store, cartId, only) {
     await query(`UPDATE abandoned_carts SET status='skipped', error='ya compró' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
     throw new Error('Este cliente ya compró después de dejar el carrito.');
   }
-  const r = await sendReminder(store, cart, cfg, channelsOf(cfg, only));
+  const ch = channelsOf(cfg, only);
+  // Con "ambos", si al cliente le falta el teléfono o el email se manda por el canal que sí tiene
+  if (only === 'both') { ch.whatsapp = !!msg.normalizePhone(cart.phone, cfg.defaultCountry || '54'); ch.email = !!cart.email; }
+  const r = await sendReminder(store, cart, cfg, ch);
   if (!r.ok) throw new Error(r.error || 'No se pudo enviar');
   return r;
+}
+
+// Envío masivo: uno por uno, para no saturar WhatsApp ni el correo
+async function remindMany(store, ids, only) {
+  const results = [];
+  for (const id of ids) {
+    try { const r = await remindNow(store, id, only); results.push({ id, ok: true, via: r.via, error: r.error }); }
+    catch (e) { results.push({ id, ok: false, error: e.message }); }
+  }
+  return results;
 }
 
 async function alreadyBought(store, cart) {
@@ -311,4 +325,4 @@ function start() {
   setInterval(tick, minutes * 60000);
 }
 
-module.exports = { start, tick, syncAbandoned, remindNow, handleOrderCreated, processRestockForProduct, restockSweep };
+module.exports = { start, tick, syncAbandoned, remindNow, remindMany, handleOrderCreated, processRestockForProduct, restockSweep };
