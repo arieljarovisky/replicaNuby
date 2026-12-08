@@ -110,6 +110,21 @@
   @media(max-width:860px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.fields,.grid2{grid-template-columns:1fr}main{padding:18px}.savebar{left:0}}
 .bulk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line,#eee);position:sticky;top:0;background:var(--card,#fff);z-index:2}
 .bulk-count{margin-left:8px;font-weight:600}.bulk-acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.pv-ov{position:fixed;inset:0;background:rgba(20,16,14,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px}
+.pv-box{background:#fff;border-radius:16px;width:min(1000px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.pv-head{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid #eee;font-size:16px}
+.pv-x{border:0;background:#f2efec;width:32px;height:32px;border-radius:50%;font-size:20px;cursor:pointer;line-height:1}
+.pv-body{padding:18px 20px;overflow:auto}
+.pv-cols{display:grid;grid-template-columns:1.3fr 1fr;gap:20px}
+@media (max-width:760px){.pv-cols{grid-template-columns:1fr}}
+.pv-label{font-weight:700;margin-bottom:6px}.pv-subj{font-size:13px;margin-bottom:8px;color:#555}
+.pv-mail{width:100%;height:560px;border:1px solid #e6e1dc;border-radius:10px;background:#fff}
+.pv-chat{background:#e9ded3 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='4' cy='4' r='1.5' fill='%23d8cabd'/%3E%3C/svg%3E");border-radius:10px;padding:18px 14px;min-height:200px}
+.pv-bubble{background:#fff;border-radius:0 10px 10px 10px;padding:9px 11px 20px;font-size:14px;line-height:1.45;max-width:92%;position:relative;box-shadow:0 1px 1px rgba(0,0,0,.08);word-wrap:break-word}
+.pv-bubble a{color:#027eb5}.pv-foot{color:#8a8a8a;font-size:12px;margin-top:6px}
+.pv-time{position:absolute;right:9px;bottom:4px;font-size:11px;color:#999}
+.pv-btn{background:#fff;max-width:92%;margin-top:3px;border-radius:8px;text-align:center;padding:9px;color:#027eb5;font-size:14px;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.pv-warn{background:#fff6e5;border:1px solid #f2d49b;border-radius:10px;padding:10px 12px;font-size:13px;margin-top:10px}
 .cart-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:14px 16px}
 .cart-filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted,#777);min-width:130px;flex:1 1 130px}
 .cart-filters .cf-q{flex:3 1 240px}
@@ -895,6 +910,34 @@ tr.picked td{background:rgba(59,130,246,.06)}
     { k: 'template.language', l: 'Idioma', t: 'text', def: 'es_AR', when: ['whatsapp', true] },
     { k: 'template.params', l: 'Variables, en orden', t: 'list', full: 1, def: ['{name}', '{url}'], help: 'Disponibles: {name} {product} {total} {url} {store} {code} {discount} {expires}', when: ['whatsapp', true] }
   ];
+  // Vista previa del recordatorio (email + WhatsApp), con los cambios sin guardar
+  function showPreview(cartId) {
+    var ov = h('div', { 'class': 'pv-ov' });
+    var box = h('div', { 'class': 'pv-box', html: '<div class="pv-head"><b>Vista previa del recordatorio</b><button type="button" class="pv-x" aria-label="Cerrar">×</button></div><div class="pv-body"><div class="empty">Armando el mensaje…</div></div>' });
+    ov.appendChild(box); document.body.appendChild(ov);
+    var close = function () { ov.remove(); document.removeEventListener('keydown', onKey); };
+    var onKey = function (e) { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    box.querySelector('.pv-x').onclick = close;
+    api('/stores/' + state.store.id + '/carts/preview', { method: 'POST', body: { cartId: cartId, config: state.draft.abandoned } }).then(function (p) {
+      var body = box.querySelector('.pv-body');
+      var c = p.coupon;
+      var info = '<p class="muted" style="margin:0 0 14px">Cliente: <b>' + esc(p.cart.name || '—') + '</b> · Carrito de ' + money(p.cart.total) +
+        (c ? ' · Cupón ' + (c.sample ? 'de ' + c.pct + '% (el código real se genera al enviar)' : esc(c.code) + (c.pct ? ' de ' + c.pct + '%' : '')) : ' · Sin cupón') + '</p>';
+      var w = p.whatsapp;
+      var waHtml = w.error ? '<div class="pv-warn">No pude leer la plantilla de Meta: ' + esc(w.error) + '<br>Variables que se envían: ' + w.params.map(function (x, i) { return '{{' + (i + 1) + '}} = ' + esc(x); }).join(' · ') + '</div>'
+        : '<div class="pv-chat"><div class="pv-bubble">' + esc(w.text || '').replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>') +
+          (w.footer ? '<div class="pv-foot">' + esc(w.footer) + '</div>' : '') + '<div class="pv-time">ahora</div></div>' +
+          (w.buttons && w.buttons.length ? w.buttons.map(function (b) { return '<div class="pv-btn">' + esc(b) + '</div>'; }).join('') : '') + '</div>' +
+          (w.status && w.status !== 'APPROVED' ? '<div class="pv-warn">La plantilla está en estado ' + esc(w.status) + ' en Meta: todavía no se puede enviar.</div>' : '');
+      body.innerHTML = info + '<div class="pv-cols">' +
+        '<div><div class="pv-label">✉️ Email ' + (p.email.to ? 'a ' + esc(p.email.to) : '<span class="tag">sin email</span>') + '</div><div class="pv-subj">Asunto: <b>' + esc(p.email.subject) + '</b></div><iframe class="pv-mail" sandbox title="Email"></iframe></div>' +
+        '<div><div class="pv-label">💬 WhatsApp ' + (w.to ? 'a +' + esc(w.to) : '<span class="tag">sin teléfono</span>') + '</div>' + waHtml + '</div></div>';
+      body.querySelector('.pv-mail').srcdoc = p.email.html;
+    }, function (e) { box.querySelector('.pv-body').innerHTML = '<div class="pv-warn">' + esc(e.message) + '</div>'; });
+  }
+
   views.carts = function () {
     if (!state.store) return noStore();
     var cfg = state.draft.abandoned = state.draft.abandoned || {};
@@ -913,7 +956,9 @@ tr.picked td{background:rgba(59,130,246,.06)}
     var testIn = h('input', { placeholder: 'Tu WhatsApp para probar', style: 'max-width:220px' });
     view.appendChild(h('div', { 'class': 'card' }, [h('h2', { text: 'Configuración' }), fs,
       h('p', { 'class': 'muted', style: 'margin-top:16px', text: 'El envío automático solo contacta carritos creados después de activarlo' + (cfg.enabledAt ? ' (activado el ' + dt(cfg.enabledAt) + ')' : '') + '. Nunca se escribe a quien ya compró. A mano podés escribirle a cualquier carrito de la lista.' }),
-      h('div', { 'class': 'row', style: 'margin-top:12px' }, [h('span', { 'class': 'sp' }), testIn,
+      h('div', { 'class': 'row', style: 'margin-top:12px' }, [
+        h('button', { 'class': 'btn', type: 'button', text: '👁 Vista previa del mensaje', onclick: function () { showPreview(null); } }),
+        h('span', { 'class': 'sp' }), testIn,
         h('button', { 'class': 'btn ghost', type: 'button', text: 'Enviar prueba', onclick: function () { api('/stores/' + state.store.id + '/test-whatsapp', { method: 'POST', body: { phone: testIn.value, which: 'abandoned' } }).then(function (r) { toast('Enviado a ' + r.to); }, function (e) { toast(e.message); }); } }),
         h('button', { 'class': 'btn ghost', type: 'button', text: 'Revisar ahora', onclick: function (ev) { ev.target.disabled = true; api('/stores/' + state.store.id + '/run-jobs', { method: 'POST', body: {} }).then(function (r) { toast(r.abandonedError || ('Revisados: ' + ((r.abandoned || {}).fetched || 0) + ' · enviados: ' + ((r.abandoned || {}).sent || 0))); views.carts(); }, function (e) { toast(e.message); ev.target.disabled = false; }); } })])]));
     var t = h('div', { 'class': 'card tbl', html: '<div class="empty">Cargando…</div>' });
@@ -986,10 +1031,10 @@ tr.picked td{background:rgba(59,130,246,.06)}
         '<table><tr><th style="width:30px"><input type="checkbox" class="pick-all" aria-label="Seleccionar todos"></th><th>Fecha</th><th>Cliente</th><th>Productos</th><th class="num">Total</th><th>Estado</th><th>Enviar ahora</th></tr>' + rows.map(function (r) {
         var tg = tags[r.status] || ['', r.status];
         var sentTxt = r.sent_at ? '<br><span class="muted">' + (r.sent_via ? 'Por ' + r.sent_via.split(',').map(function (v) { return VIA[v] || v; }).join(' y ') + ' · ' : '') + dt(r.sent_at) + (r.reminders > 1 ? ' · ' + r.reminders + ' envíos' : '') + '</span>' : '';
-        var acts = r.status === 'recovered' ? '' :
+        var acts = '<button class="btn ghost small" data-preview="' + esc(r.id) + '" type="button" title="Ver el mensaje que le llegaría">👁</button> ' + (r.status === 'recovered' ? '' :
           (r.email ? '<button class="btn ghost small" data-remind="' + esc(r.id) + '" data-ch="email" type="button">✉️ Email</button> ' : '') +
           (r.phone ? '<button class="btn ghost small" data-remind="' + esc(r.id) + '" data-ch="whatsapp" type="button">💬 WhatsApp</button>' : '') ||
-          '<span class="muted">Sin contacto</span>';
+          '<span class="muted">Sin contacto</span>');
         if (r.coupon_code) sentTxt += '<br><span class="muted">Cupón ' + esc(r.coupon_code) + (r.coupon_pct ? ' · ' + Number(r.coupon_pct) + '%' : '') + '</span>';
         return '<tr><td>' + (canPick(r) ? '<input type="checkbox" class="pick" data-id="' + esc(r.id) + '" aria-label="Seleccionar">' : '') + '</td><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '') + (rows.extra && rows.extra[r.id] ? ' <span class="tag" title="Dejó otros carritos más baratos que no se muestran">+' + rows.extra[r.id] + ' carrito' + (rows.extra[r.id] > 1 ? 's' : '') + '</span>' : '') + '<br><span class="muted">' + esc(r.email || '') + (r.email && r.phone ? '<br>' : '') + esc(r.phone || '') + '</span></td><td>' + (r.products || []).map(function (p) { return esc(p.name) + (p.quantity > 1 ? ' ×' + p.quantity : ''); }).join('<br>') + '</td><td class="num">' + money(r.total) + '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + sentTxt + (r.recovered_total ? '<br><span class="muted">' + money(r.recovered_total) + '</span>' : '') + (r.error && r.status !== 'recovered' ? '<br><span class="muted">' + esc(r.error) + '</span>' : '') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
       }).join('') + '</table>' : (allRows.length ? '<div class="empty">Ningún carrito coincide con los filtros.</div>' : '<div class="empty">Todavía no hay carritos registrados.' + (state.store.connected ? ' Tocá "Revisar ahora" para traerlos de Tiendanube.' : ' Conectá la tienda primero.') + '</div>');
@@ -1040,6 +1085,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
         });
         refresh();
       }
+      t.querySelectorAll('[data-preview]').forEach(function (b) { b.onclick = function () { showPreview(b.getAttribute('data-preview')); }; });
       t.querySelectorAll('[data-remind]').forEach(function (b) {
         b.onclick = function () {
           var ch = b.getAttribute('data-ch');

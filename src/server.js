@@ -584,6 +584,14 @@ admin.get('/stores/:id/carts', asyncH(async (req, res) => {
   res.json(rows);
 }));
 
+admin.post('/stores/:id/carts/preview', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  const cartId = /^\d{1,20}$/.test(String(b.cartId || '')) ? String(b.cartId) : null;
+  const override = b.config && typeof b.config === 'object' ? b.config : null; // cambios sin guardar del panel
+  res.json(await jobs.previewFor(s, cartId, override));
+}));
+
 admin.post('/stores/:id/carts/remind-bulk', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const b = req.body || {};

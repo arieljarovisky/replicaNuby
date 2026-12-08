@@ -77,6 +77,37 @@ async function sendWhatsAppTemplate(storeId, to, tpl, vars, kind) {
   return data;
 }
 
+// Texto de una plantilla aprobada en Meta (para la vista previa). Se guarda 10 minutos.
+const tplCache = new Map();
+async function graphGet(path) {
+  const res = await fetch(`https://graph.facebook.com/${WA_VERSION}/${path}`, { headers: { Authorization: `Bearer ${process.env.WA_TOKEN}` } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data.error && data.error.message) || `HTTP ${res.status}`);
+  return data;
+}
+async function wabaId() {
+  if (process.env.WA_WABA_ID) return process.env.WA_WABA_ID;
+  const tok = encodeURIComponent(process.env.WA_TOKEN);
+  const d = await graphGet(`debug_token?input_token=${tok}`);
+  const sc = ((d.data && d.data.granular_scopes) || []).find((x) => /whatsapp_business_(management|messaging)/.test(x.scope) && x.target_ids && x.target_ids.length);
+  if (!sc) throw new Error('No encontré la cuenta de WhatsApp Business');
+  return sc.target_ids[0];
+}
+async function getTemplate(name, language) {
+  if (!whatsappConfigured()) throw new Error('WhatsApp no configurado');
+  const key = `${name}|${language}`;
+  const hit = tplCache.get(key);
+  if (hit && hit.exp > Date.now()) return hit.v;
+  const id = await wabaId();
+  const d = await graphGet(`${id}/message_templates?name=${encodeURIComponent(name)}&fields=name,language,status,components&limit=20`);
+  const list = d.data || [];
+  const t = list.find((x) => x.name === name && x.language === language) || list.find((x) => x.name === name);
+  if (!t) throw new Error(`No existe la plantilla "${name}" en Meta`);
+  const v = { status: t.status, language: t.language, components: t.components || [] };
+  tplCache.set(key, { v, exp: Date.now() + 10 * 60000 });
+  return v;
+}
+
 let transporter = null;
 function emailConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -104,4 +135,4 @@ async function sendEmail(storeId, to, subject, html, kind) {
   }
 }
 
-module.exports = { normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };
+module.exports = { getTemplate, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };

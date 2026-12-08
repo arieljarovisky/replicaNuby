@@ -128,13 +128,10 @@ async function couponFor(store, cart, cfg) {
   return { code: c.code, pct: t.pct, expires: c.expires };
 }
 
-// Manda el recordatorio por los canales indicados y deja registrado el resultado
-async function sendReminder(store, cart, cfg, ch) {
+function reminderVars(store, cart, cfg, coupon) {
   const products = cart.products || [];
-  let coupon = null, couponErr = null;
-  try { coupon = await couponFor(store, cart, cfg); } catch (e) { couponErr = 'Cupón: ' + e.message; }
-  const vars = {
-    name: (cart.name || '').split(' ')[0] || 'Hola',
+  return {
+    name: (function (n) { n = String(n || '').trim().split(/\s+/)[0] || ''; return n ? n.charAt(0).toLocaleUpperCase('es') + n.slice(1).toLocaleLowerCase('es') : 'Hola'; })(cart.name),
     url: cart.url || '',
     product: products[0] ? products[0].name : '',
     total: cart.total != null ? Number(cart.total).toLocaleString('es-AR') : '',
@@ -143,6 +140,55 @@ async function sendReminder(store, cart, cfg, ch) {
     discount: coupon && coupon.pct ? coupon.pct + '%' : '',
     expires: coupon && coupon.expires ? new Date(coupon.expires).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : ''
   };
+}
+
+// Vista previa: arma el email y el WhatsApp tal cual saldrían, sin crear cupones ni enviar nada
+async function previewReminder(store, cart, cfg) {
+  let coupon = null;
+  if (cfg.autoCoupon) {
+    if (cart.coupon_code) coupon = { code: cart.coupon_code, pct: cart.coupon_pct != null ? Number(cart.coupon_pct) : null, expires: cart.coupon_expires, real: true };
+    else {
+      const t = tierFor(cfg, cart.total);
+      if (t) coupon = { code: String(cfg.couponPrefix || 'VOLVE').toUpperCase() + 'XXXXXX', pct: t.pct, expires: new Date(Date.now() + (Number(cfg.couponDays) || 3) * 86400000), sample: true };
+    }
+  } else if (cfg.couponCode) coupon = { code: String(cfg.couponCode).trim(), pct: null, expires: null };
+  const vars = reminderVars(store, cart, cfg, coupon);
+  const tpl = cfg.template || { name: 'carrito_abandonado', language: 'es_AR', params: ['{name}', '{url}'] };
+  const params = (tpl.params || []).map((p) => msg.fill(p, vars));
+  const wa = { to: msg.normalizePhone(cart.phone, cfg.defaultCountry || '54'), template: tpl.name, params, text: null, status: null, error: null };
+  try {
+    const t = await msg.getTemplate(tpl.name, tpl.language || 'es_AR');
+    wa.status = t.status;
+    const fillT = (txt) => String(txt || '').replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] != null ? params[Number(n) - 1] : `{{${n}}}`);
+    const body = t.components.find((c) => c.type === 'BODY');
+    const header = t.components.find((c) => c.type === 'HEADER' && c.format === 'TEXT');
+    const footer = t.components.find((c) => c.type === 'FOOTER');
+    wa.text = (header ? '*' + fillT(header.text) + '*\n' : '') + fillT(body && body.text);
+    wa.footer = footer ? footer.text : '';
+    wa.buttons = ((t.components.find((c) => c.type === 'BUTTONS') || {}).buttons || []).map((b) => b.text);
+  } catch (e) { wa.error = e.message; }
+  return {
+    cart: { id: cart.id, name: cart.name, total: cart.total },
+    coupon,
+    email: { to: cart.email || null, subject: msg.fill(cfg.emailSubject || '¿Te olvidaste algo en tu carrito, {name}?', vars), html: cartEmail(store, cart, cfg, vars, coupon) },
+    whatsapp: wa
+  };
+}
+
+async function previewFor(store, cartId, cfgOverride) {
+  const cfg = Object.assign({}, cfgOf(store).abandoned || {}, cfgOverride || {});
+  let cart = null;
+  if (cartId) cart = (await query('SELECT * FROM abandoned_carts WHERE store_id=$1 AND id=$2', [store.id, cartId])).rows[0];
+  if (!cart) cart = (await query(`SELECT * FROM abandoned_carts WHERE store_id=$1 AND status<>'recovered' ORDER BY tn_created_at DESC NULLS LAST LIMIT 1`, [store.id])).rows[0];
+  if (!cart) cart = { id: 0, name: 'Laura Gómez', email: 'cliente@ejemplo.com', phone: '1155555555', total: 61075.8, url: tn.storeUrl(store), products: [{ name: 'Producto de ejemplo', quantity: 2, price: 30537.9, image: '' }] };
+  return previewReminder(store, cart, cfg);
+}
+
+// Manda el recordatorio por los canales indicados y deja registrado el resultado
+async function sendReminder(store, cart, cfg, ch) {
+  let coupon = null, couponErr = null;
+  try { coupon = await couponFor(store, cart, cfg); } catch (e) { couponErr = 'Cupón: ' + e.message; }
+  const vars = reminderVars(store, cart, cfg, coupon);
   const via = [], errors = couponErr ? [couponErr] : [];
   const to = msg.normalizePhone(cart.phone, cfg.defaultCountry || '54');
   if (ch.whatsapp) {
@@ -325,4 +371,4 @@ function start() {
   setInterval(tick, minutes * 60000);
 }
 
-module.exports = { start, tick, syncAbandoned, remindNow, remindMany, handleOrderCreated, processRestockForProduct, restockSweep };
+module.exports = { start, tick, syncAbandoned, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };
