@@ -411,8 +411,8 @@
       '.tw-fs-t{font-size:14px;font-weight:600;line-height:1.3}',
       '.tw-fs-track{max-width:520px;height:6px;margin:6px auto 0;background:rgba(0,0,0,.09);border-radius:99px;overflow:hidden}',
       '.tw-fs-fill{height:100%;width:0;border-radius:99px;transition:width .5s ease,background .3s}',
-      'html.tw-fs-on body{padding-bottom:52px}html.tw-fs-on-top body{padding-top:52px}',
-      'html.tw-fs-on .tw-wa,html.tw-fs-on .tw-launch,html.tw-fs-on .tw-toast{margin-bottom:52px}html.tw-fs-on .tw-sticky{bottom:52px}',
+      'html.tw-fs-on body{padding-bottom:var(--tw-fs-h,52px)}html.tw-fs-on-top body{padding-top:var(--tw-fs-h,52px)}',
+      'html.tw-fs-on .tw-wa,html.tw-fs-on .tw-launch,html.tw-fs-on .tw-toast{margin-bottom:var(--tw-fs-h,52px)}html.tw-fs-on .tw-sticky{bottom:var(--tw-fs-h,52px)}',
       '@media (max-width:640px){.tw-fs-t{font-size:13px}}',
       '.tw-bundle{margin:14px 0;border:1px solid #e5e7eb;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:6px;background:#fff;font-family:inherit;color:#09090b}',
       '.tw-bd-title{font-weight:700;font-size:15px;padding:6px 8px 2px}',
@@ -1873,6 +1873,8 @@
       fill.style.width = pct + '%';
       fill.style.background = left <= 0 ? cfg.successColor : cfg.barColor;
       bar.classList.toggle('done', left <= 0 && sub > 0);
+      // Los demás widgets de abajo se apoyan justo arriba de la barra, mida lo que mida
+      document.documentElement.style.setProperty('--tw-fs-h', bar.offsetHeight + 'px');
     }
     render();
     // Se actualiza cuando el tema cambia el total del carrito
