@@ -115,6 +115,8 @@
 .cart-filters .cf-q{flex:3 1 240px}
 .cart-filters input,.cart-filters select{height:36px;padding:0 10px;border:1px solid var(--line,#ddd);border-radius:8px;font:inherit;font-size:14px;color:inherit;background:#fff}
 .cart-filters .cf-clear{height:36px}
+.cart-filters .cf-check{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:inherit;height:36px;flex:0 1 auto}
+.cart-filters .cf-check input{width:16px;height:16px}
 .cf-sum{flex-basis:100%;font-size:13px}
 tr.picked td{background:rgba(59,130,246,.06)}
 </style>
@@ -918,7 +920,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
     view.appendChild(t);
     api('/stores/' + state.store.id + '/carts').then(function (allRows) {
       // Filtros (se recuerdan mientras el panel está abierto)
-      var F = state.cartFilters = state.cartFilters || { q: '', status: '', days: '', min: '', max: '', contact: '' };
+      var F = state.cartFilters = state.cartFilters || { q: '', status: '', days: '', min: '', max: '', contact: '', dedupe: true };
       var fbar = h('div', { 'class': 'card cart-filters' });
       view.insertBefore(fbar, t);
       var opt = function (pairs, cur) { return pairs.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join(''); };
@@ -929,11 +931,12 @@ tr.picked td{background:rgba(59,130,246,.06)}
         '<label><span>Total desde ($)</span><input type="number" min="0" data-f="min" value="' + esc(F.min) + '" placeholder="0"></label>' +
         '<label><span>Total hasta ($)</span><input type="number" min="0" data-f="max" value="' + esc(F.max) + '" placeholder="Sin límite"></label>' +
         '<label><span>Contacto</span><select data-f="contact">' + opt([['', 'Cualquiera'], ['email', 'Con email'], ['phone', 'Con teléfono'], ['both', 'Con los dos']], F.contact) + '</select></label>' +
+        '<label class="cf-check"><input type="checkbox" data-f="dedupe"' + (F.dedupe ? ' checked' : '') + '> Un carrito por cliente (el más caro)</label>' +
         '<button type="button" class="btn ghost small cf-clear">Limpiar</button><div class="cf-sum muted"></div>';
       var applyFilters = function () {
         var q = String(F.q || '').trim().toLowerCase(), since = F.days ? Date.now() - Number(F.days) * 86400000 : 0;
         var min = F.min !== '' ? Number(F.min) : null, max = F.max !== '' ? Number(F.max) : null;
-        return allRows.filter(function (r) {
+        var list = allRows.filter(function (r) {
           if (F.status === 'unsent' ? (r.sent_at || r.status === 'recovered') : F.status && r.status !== F.status) return false;
           if (since && new Date(r.tn_created_at).getTime() < since) return false;
           var tot = Number(r.total) || 0;
@@ -948,11 +951,28 @@ tr.picked td{background:rgba(59,130,246,.06)}
           }
           return true;
         });
+        // Si el mismo cliente dejó varios carritos, queda solo el más caro (los demás se cuentan en la fila)
+        var extra = {};
+        if (F.dedupe) {
+          var norm = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); };
+          var best = {};
+          list.forEach(function (r) {
+            var k = norm(r.name) || norm(r.email) || String(r.phone || '').replace(/\D/g, '') || r.id;
+            var b = best[k];
+            if (!b) { best[k] = r; extra[r.id] = 0; return; }
+            var keep = (Number(r.total) || 0) > (Number(b.total) || 0) ? r : b, drop = keep === r ? b : r;
+            extra[keep.id] = (extra[b.id] || 0) + 1; best[k] = keep;
+            delete extra[drop.id];
+          });
+          list = list.filter(function (r) { return best[norm(r.name) || norm(r.email) || String(r.phone || '').replace(/\D/g, '') || r.id] === r; });
+        }
+        list.extra = extra;
+        return list;
       };
       var timer;
       fbar.querySelectorAll('[data-f]').forEach(function (inp) {
-        var ev = inp.tagName === 'SELECT' ? 'change' : 'input';
-        inp.addEventListener(ev, function () { F[inp.getAttribute('data-f')] = inp.value; clearTimeout(timer); timer = setTimeout(function () { draw(applyFilters()); }, 200); });
+        var ev = inp.tagName === 'SELECT' || inp.type === 'checkbox' ? 'change' : 'input';
+        inp.addEventListener(ev, function () { F[inp.getAttribute('data-f')] = inp.type === 'checkbox' ? inp.checked : inp.value; clearTimeout(timer); timer = setTimeout(function () { draw(applyFilters()); }, 200); });
       });
       fbar.querySelector('.cf-clear').onclick = function () { state.cartFilters = null; views.carts(); };
       var sel = {}; // carritos seleccionados (sobreviven a los filtros)
@@ -971,7 +991,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
           (r.phone ? '<button class="btn ghost small" data-remind="' + esc(r.id) + '" data-ch="whatsapp" type="button">💬 WhatsApp</button>' : '') ||
           '<span class="muted">Sin contacto</span>';
         if (r.coupon_code) sentTxt += '<br><span class="muted">Cupón ' + esc(r.coupon_code) + (r.coupon_pct ? ' · ' + Number(r.coupon_pct) + '%' : '') + '</span>';
-        return '<tr><td>' + (canPick(r) ? '<input type="checkbox" class="pick" data-id="' + esc(r.id) + '" aria-label="Seleccionar">' : '') + '</td><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '') + '<br><span class="muted">' + esc(r.email || '') + (r.email && r.phone ? '<br>' : '') + esc(r.phone || '') + '</span></td><td>' + (r.products || []).map(function (p) { return esc(p.name) + (p.quantity > 1 ? ' ×' + p.quantity : ''); }).join('<br>') + '</td><td class="num">' + money(r.total) + '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + sentTxt + (r.recovered_total ? '<br><span class="muted">' + money(r.recovered_total) + '</span>' : '') + (r.error && r.status !== 'recovered' ? '<br><span class="muted">' + esc(r.error) + '</span>' : '') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
+        return '<tr><td>' + (canPick(r) ? '<input type="checkbox" class="pick" data-id="' + esc(r.id) + '" aria-label="Seleccionar">' : '') + '</td><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '') + (rows.extra && rows.extra[r.id] ? ' <span class="tag" title="Dejó otros carritos más baratos que no se muestran">+' + rows.extra[r.id] + ' carrito' + (rows.extra[r.id] > 1 ? 's' : '') + '</span>' : '') + '<br><span class="muted">' + esc(r.email || '') + (r.email && r.phone ? '<br>' : '') + esc(r.phone || '') + '</span></td><td>' + (r.products || []).map(function (p) { return esc(p.name) + (p.quantity > 1 ? ' ×' + p.quantity : ''); }).join('<br>') + '</td><td class="num">' + money(r.total) + '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + sentTxt + (r.recovered_total ? '<br><span class="muted">' + money(r.recovered_total) + '</span>' : '') + (r.error && r.status !== 'recovered' ? '<br><span class="muted">' + esc(r.error) + '</span>' : '') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
       }).join('') + '</table>' : (allRows.length ? '<div class="empty">Ningún carrito coincide con los filtros.</div>' : '<div class="empty">Todavía no hay carritos registrados.' + (state.store.connected ? ' Tocá "Revisar ahora" para traerlos de Tiendanube.' : ' Conectá la tienda primero.') + '</div>');
       if (rows.length) {
         var byId = {}; rows.forEach(function (r) { byId[r.id] = r; });
