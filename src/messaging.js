@@ -131,6 +131,16 @@ async function getTemplate(name, language) {
   return v;
 }
 
+// Deja el mensaje enviado en el chat del bot de WhatsApp (para verlo en el panel de conversaciones)
+async function logToBot(phone, name, text, source) {
+  const url = process.env.BOT_LOG_URL, key = process.env.NUBEBOOST_LOG_KEY;
+  if (!url || !key) return false;
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-log-key': key }, body: JSON.stringify({ phone, name, body: text, source: source || 'nubeboost' }) });
+    return res.ok;
+  } catch (e) { console.warn('logToBot', e.message); return false; }
+}
+
 let transporter = null;
 function emailConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -158,4 +168,4 @@ async function sendEmail(storeId, to, subject, html, kind) {
   }
 }
 
-module.exports = { getTemplate, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };
+module.exports = { getTemplate, logToBot, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };

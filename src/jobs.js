@@ -128,6 +128,18 @@ async function couponFor(store, cart, cfg) {
   return { code: c.code, pct: t.pct, expires: c.expires };
 }
 
+// Con cupón se usa la plantilla que lo incluye (si está cargada); si no, la común
+function waTemplateFor(cfg, coupon) {
+  const base = cfg.template || { name: 'carrito_abandonado', language: 'es_AR', params: ['{name}', '{url}'] };
+  const ct = cfg.couponTemplate;
+  return coupon && coupon.code && ct && ct.name ? ct : base;
+}
+function waText(tpl, vars) {
+  const params = (tpl.params || []).map((p) => msg.fill(p, vars));
+  if (tpl.previewText) return String(tpl.previewText).replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] != null ? params[Number(n) - 1] : '');
+  return `[Plantilla ${tpl.name}] ` + params.join(' · ');
+}
+
 function reminderVars(store, cart, cfg, coupon) {
   const products = cart.products || [];
   return {
@@ -153,7 +165,7 @@ async function previewReminder(store, cart, cfg) {
     }
   } else if (cfg.couponCode) coupon = { code: String(cfg.couponCode).trim(), pct: null, expires: null };
   const vars = reminderVars(store, cart, cfg, coupon);
-  const tpl = cfg.template || { name: 'carrito_abandonado', language: 'es_AR', params: ['{name}', '{url}'] };
+  const tpl = waTemplateFor(cfg, coupon);
   const params = (tpl.params || []).map((p) => msg.fill(p, vars));
   const wa = { to: msg.normalizePhone(cart.phone, cfg.defaultCountry || '54'), template: tpl.name, params, text: null, status: null, error: null };
   try {
@@ -201,8 +213,20 @@ async function sendReminder(store, cart, cfg, ch) {
   if (ch.whatsapp) {
     if (!to) errors.push('WhatsApp: sin teléfono válido');
     else {
-      try { await msg.sendWhatsAppTemplate(store.id, to, cfg.template || { name: 'carrito_abandonado', language: 'es_AR', params: ['{name}', '{url}'] }, vars, 'abandoned_cart'); via.push('whatsapp'); }
-      catch (e) { errors.push('WhatsApp: ' + e.message); }
+      let tpl = waTemplateFor(cfg, coupon);
+      const base = cfg.template || { name: 'carrito_abandonado', language: 'es_AR', params: ['{name}', '{url}'] };
+      try {
+        try { await msg.sendWhatsAppTemplate(store.id, to, tpl, vars, 'abandoned_cart'); }
+        catch (e) {
+          if (tpl === base) throw e;
+          // La plantilla con cupón falló (ej. todavía no aprobada): mandamos la común
+          errors.push('WhatsApp con cupón: ' + e.message + ' (se mandó la plantilla común)');
+          tpl = base;
+          await msg.sendWhatsAppTemplate(store.id, to, tpl, vars, 'abandoned_cart');
+        }
+        via.push('whatsapp');
+        msg.logToBot(to, cart.name || '', waText(tpl, vars), 'carrito_abandonado').catch(() => {});
+      } catch (e) { errors.push('WhatsApp: ' + e.message); }
     }
   }
   if (ch.email) {

@@ -911,7 +911,12 @@ tr.picked td{background:rgba(59,130,246,.06)}
     { k: 'template.previewText', l: 'Texto de la plantilla (solo para la vista previa)', t: 'textarea', full: 1, when: ['whatsapp', true],
       def: '¡Hola {{1}}! 👋 Vimos que dejaste productos en tu carrito de Lupo y te los guardamos. Podés terminar tu compra desde acá: {{2}}\n\nSi tenés alguna duda con el talle o el envío, respondé este mensaje y te ayudamos.',
       help: 'Copiá el texto aprobado en Meta, con {{1}}, {{2}}… donde van las variables. No cambia lo que se envía: el mensaje real es siempre la plantilla aprobada.' },
-    { k: 'template.params', l: 'Variables, en orden', t: 'list', full: 1, def: ['{name}', '{url}'], help: 'Disponibles: {name} {product} {total} {url} {store} {code} {discount} {expires}', when: ['whatsapp', true] }
+    { k: 'template.params', l: 'Variables, en orden', t: 'list', full: 1, def: ['{name}', '{url}'], help: 'Disponibles: {name} {product} {total} {url} {store} {code} {discount} {expires}', when: ['whatsapp', true] },
+    { k: 'couponTemplate.name', l: 'Plantilla de WhatsApp con cupón', t: 'text', def: 'carrito_abandonado_cupon', when: ['whatsapp', true], help: 'Se usa cuando el cliente tiene cupón. Si la dejás vacía, va la plantilla común sin cupón.' },
+    { k: 'couponTemplate.language', l: 'Idioma', t: 'text', def: 'es_AR', when: ['whatsapp', true] },
+    { k: 'couponTemplate.params', l: 'Variables de la plantilla con cupón, en orden', t: 'list', full: 1, def: ['{name}', '{discount}', '{code}', '{expires}', '{url}'], when: ['whatsapp', true] },
+    { k: 'couponTemplate.previewText', l: 'Texto de la plantilla con cupón (para la vista previa y el chat)', t: 'textarea', full: 1, when: ['whatsapp', true],
+      def: '¡Hola {{1}}! 👋 Vimos que dejaste productos en tu carrito de Lupo y te los guardamos. Para que termines tu compra te regalamos un {{2}} OFF con el código {{3}}, válido hasta el {{4}} (un solo uso).\n\nTerminá tu compra desde acá: {{5}}\n\nSi tenés alguna duda con el talle o el envío, respondé este mensaje y te ayudamos.' },
   ];
   // Vista previa del recordatorio (email + WhatsApp), con los cambios sin guardar
   function showPreview(cartId) {
