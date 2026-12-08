@@ -120,6 +120,8 @@
       applyDiscount: false, discountText: 'Promo por cantidad'
     },
 
+    quickshop: { enabled: false, accent: '#2b201d', soft: '#f7f3f0', line: '#efebe7', pill: '#eaf4fb', pillText: '#2a6f9e' },
+
     freeShip: {
       enabled: false, threshold: 100000, position: 'bottom',
       text: '¡Estás a {amount} de tener envío gratis! 🚚',
@@ -1884,6 +1886,65 @@
     setInterval(render, 2000);
   }
 
+
+  /* ================================================================== */
+  /* Compra rápida del tema: diseño más prolijo (solo estilos)           */
+  /* ================================================================== */
+  function quickshop() {
+    var cfg = C.quickshop;
+    if (!cfg.enabled) return;
+    var Q = '#quickshop-modal';
+    var rules = [
+      Q + '.modal{max-width:880px;border-radius:20px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.25)}',
+      Q + ' .modal-body{padding:0}',
+      Q + ' .quickshop-image-container{background:#fff;display:flex;align-items:center;justify-content:center;padding:28px;border-right:1px solid var(--qs-line)}',
+      Q + ' .js-quickshop-image-padding{width:100%;max-width:380px;padding:0;background:none;border-radius:14px;overflow:hidden}',
+      Q + ' .quickshop-image{width:100%;height:auto;aspect-ratio:1/1;object-fit:contain}',
+      Q + ' .quickshop-details{padding:34px 32px 30px}',
+      Q + ' .quickshop-name{font-size:21px;line-height:1.25;font-weight:700;margin:0 44px 10px 0;letter-spacing:-.01em}',
+      Q + ' .quickshop-price-container{margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--qs-line)}',
+      Q + ' .quickshop-price-row{margin-bottom:6px}',
+      Q + ' .quickshop-price{font-size:26px;font-weight:700}',
+      Q + ' .quickshop-discount-container{display:inline-flex;align-items:center;gap:4px;margin:2px 0 0;padding:5px 10px;border:0;border-radius:999px;background:var(--qs-pill);color:var(--qs-pill-t);font-size:13px}',
+      Q + ' .quickshop-discount-container *{color:inherit}',
+      Q + ' .js-product-variants{margin-bottom:6px}',
+      Q + ' .product-detail-variants-group{margin-bottom:16px}',
+      Q + ' .product-detail-variants-group .form-label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#8a817a;margin-bottom:8px}',
+      Q + ' .product-detail-variants-group .form-label strong{color:var(--qs-accent);text-transform:none;letter-spacing:0;font-size:13px;margin-left:2px}',
+      Q + ' .js-variant-button.btn-variant{min-width:42px;height:38px;padding:0 14px;margin:0 6px 6px 0;border:1px solid #ddd6d0;border-radius:999px;background:#fff;color:var(--qs-accent);font-size:13px;font-weight:500;box-shadow:none;display:inline-flex;align-items:center;justify-content:center;transition:border-color .15s,background .15s}',
+      Q + ' .js-variant-button.btn-variant:hover{border-color:var(--qs-accent)}',
+      Q + ' .js-variant-button.btn-variant.selected,' + Q + ' .js-variant-button.btn-variant.selected:hover{border:2px solid var(--qs-accent);background:var(--qs-soft);color:var(--qs-accent);padding:0 13px}',
+      Q + ' .js-color-variants-container .js-variant-button.btn-variant-color,' + Q + ' .js-variant-button.btn-variant-color{width:38px;min-width:38px;padding:3px;border-radius:50%}',
+      Q + ' .js-color-variants-container .js-variant-button.btn-variant-color.selected,' + Q + ' .js-variant-button.btn-variant-color.selected{border:2px solid var(--qs-accent);background:#fff;padding:2px}',
+      Q + ' .btn-variant-color .btn-variant-content{width:100%;height:100%;border-radius:50%;border:1px solid rgba(0,0,0,.12)}',
+      Q + ' .quickshop-actions{margin-top:14px;gap:10px;align-items:stretch}',
+      Q + ' .quickshop-actions .js-addtocart{height:50px;border-radius:12px;font-size:15px;font-weight:700}',
+      Q + ' .form-quantity{height:50px;border-radius:12px}',
+      Q + ' .modal-header{top:14px;right:14px}',
+      Q + ' .modal-close{width:36px;height:36px;border-radius:50%;background:#f4f1ee;border:0}',
+      Q + ' .modal-close svg{width:16px;height:16px}'
+    ];
+    var mobile = [
+      Q + '.modal{border-radius:20px 20px 0 0}',
+      Q + ' .quickshop-image-container{padding:16px;border-right:0;border-bottom:1px solid var(--qs-line)}',
+      Q + ' .js-quickshop-image-padding{max-width:220px}',
+      Q + ' .quickshop-details{padding:20px 18px 22px}',
+      Q + ' .quickshop-name{font-size:18px}',
+      Q + ' .quickshop-price{font-size:22px}'
+    ];
+    // !important: el tema y sus estilos propios le ganan si no
+    function imp(r) {
+      var i = r.indexOf('{'), body = r.slice(i + 1, r.lastIndexOf('}'));
+      return r.slice(0, i) + '{' + body.split(';').filter(Boolean).map(function (d) { return d + ' !important'; }).join(';') + '}';
+    }
+    var css = ':root{--qs-accent:' + cfg.accent + ';--qs-soft:' + cfg.soft + ';--qs-line:' + cfg.line + ';--qs-pill:' + cfg.pill + ';--qs-pill-t:' + cfg.pillText + '}' +
+      rules.map(imp).join('') + '@media (max-width:767px){' + mobile.map(imp).join('') + '}';
+    var st = document.createElement('style');
+    st.id = 'tw-quickshop-css';
+    st.textContent = css;
+    document.head.appendChild(st);
+  }
+
   /* ================================================================== */
   /* Arranque                                                            */
   /* ================================================================== */
@@ -1897,7 +1958,7 @@
     injectCSS();
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
-    [countdown, freeShip, whatsapp, stickyCart, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
+    [countdown, freeShip, quickshop, whatsapp, stickyCart, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();
