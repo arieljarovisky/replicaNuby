@@ -110,6 +110,12 @@
   @media(max-width:860px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.fields,.grid2{grid-template-columns:1fr}main{padding:18px}.savebar{left:0}}
 .bulk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line,#eee);position:sticky;top:0;background:var(--card,#fff);z-index:2}
 .bulk-count{margin-left:8px;font-weight:600}.bulk-acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.cart-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:14px 16px}
+.cart-filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted,#777);min-width:130px;flex:1 1 130px}
+.cart-filters .cf-q{flex:3 1 240px}
+.cart-filters input,.cart-filters select{height:36px;padding:0 10px;border:1px solid var(--line,#ddd);border-radius:8px;font:inherit;font-size:14px;color:inherit;background:#fff}
+.cart-filters .cf-clear{height:36px}
+.cf-sum{flex-basis:100%;font-size:13px}
 tr.picked td{background:rgba(59,130,246,.06)}
 </style>
 </head>
@@ -910,9 +916,50 @@ tr.picked td{background:rgba(59,130,246,.06)}
         h('button', { 'class': 'btn ghost', type: 'button', text: 'Revisar ahora', onclick: function (ev) { ev.target.disabled = true; api('/stores/' + state.store.id + '/run-jobs', { method: 'POST', body: {} }).then(function (r) { toast(r.abandonedError || ('Revisados: ' + ((r.abandoned || {}).fetched || 0) + ' · enviados: ' + ((r.abandoned || {}).sent || 0))); views.carts(); }, function (e) { toast(e.message); ev.target.disabled = false; }); } })])]));
     var t = h('div', { 'class': 'card tbl', html: '<div class="empty">Cargando…</div>' });
     view.appendChild(t);
-    api('/stores/' + state.store.id + '/carts').then(function (rows) {
+    api('/stores/' + state.store.id + '/carts').then(function (allRows) {
+      // Filtros (se recuerdan mientras el panel está abierto)
+      var F = state.cartFilters = state.cartFilters || { q: '', status: '', days: '', min: '', max: '', contact: '' };
+      var fbar = h('div', { 'class': 'card cart-filters' });
+      view.insertBefore(fbar, t);
+      var opt = function (pairs, cur) { return pairs.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join(''); };
+      fbar.innerHTML =
+        '<label class="cf-q"><span>Buscar</span><input type="search" data-f="q" placeholder="Nombre, email, teléfono o producto" value="' + esc(F.q) + '"></label>' +
+        '<label><span>Estado</span><select data-f="status">' + opt([['', 'Todos'], ['unsent', 'Sin enviar'], ['sent', 'Enviado'], ['recovered', 'Recuperado'], ['skipped', 'Omitido'], ['failed', 'Error']], F.status) + '</select></label>' +
+        '<label><span>Fecha</span><select data-f="days">' + opt([['', 'Todas'], ['1', 'Últimas 24 h'], ['3', 'Últimos 3 días'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 días']], F.days) + '</select></label>' +
+        '<label><span>Total desde ($)</span><input type="number" min="0" data-f="min" value="' + esc(F.min) + '" placeholder="0"></label>' +
+        '<label><span>Total hasta ($)</span><input type="number" min="0" data-f="max" value="' + esc(F.max) + '" placeholder="Sin límite"></label>' +
+        '<label><span>Contacto</span><select data-f="contact">' + opt([['', 'Cualquiera'], ['email', 'Con email'], ['phone', 'Con teléfono'], ['both', 'Con los dos']], F.contact) + '</select></label>' +
+        '<button type="button" class="btn ghost small cf-clear">Limpiar</button><div class="cf-sum muted"></div>';
+      var applyFilters = function () {
+        var q = String(F.q || '').trim().toLowerCase(), since = F.days ? Date.now() - Number(F.days) * 86400000 : 0;
+        var min = F.min !== '' ? Number(F.min) : null, max = F.max !== '' ? Number(F.max) : null;
+        return allRows.filter(function (r) {
+          if (F.status === 'unsent' ? (r.sent_at || r.status === 'recovered') : F.status && r.status !== F.status) return false;
+          if (since && new Date(r.tn_created_at).getTime() < since) return false;
+          var tot = Number(r.total) || 0;
+          if (min != null && tot < min) return false;
+          if (max != null && tot > max) return false;
+          if (F.contact === 'email' && !r.email) return false;
+          if (F.contact === 'phone' && !r.phone) return false;
+          if (F.contact === 'both' && !(r.email && r.phone)) return false;
+          if (q) {
+            var hay = [r.name, r.email, r.phone].concat((r.products || []).map(function (p) { return p.name; })).join(' ').toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+      };
+      var timer;
+      fbar.querySelectorAll('[data-f]').forEach(function (inp) {
+        var ev = inp.tagName === 'SELECT' ? 'change' : 'input';
+        inp.addEventListener(ev, function () { F[inp.getAttribute('data-f')] = inp.value; clearTimeout(timer); timer = setTimeout(function () { draw(applyFilters()); }, 200); });
+      });
+      fbar.querySelector('.cf-clear').onclick = function () { state.cartFilters = null; views.carts(); };
+      var sel = {}; // carritos seleccionados (sobreviven a los filtros)
+      function draw(rows) {
+      fbar.querySelector('.cf-sum').textContent = 'Mostrando ' + rows.length + ' de ' + allRows.length + ' carritos · ' + money(rows.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0)) + ' en total';
       var VIA = { whatsapp: 'WhatsApp', email: 'email' };
-      var sel = {}; // carritos seleccionados
+      Object.keys(sel).forEach(function (id) { if (!rows.some(function (r) { return r.id === id; })) delete sel[id]; }); // solo los que se ven
       var canPick = function (r) { return r.status !== 'recovered' && (r.email || r.phone); };
       t.innerHTML = rows.length ? '<div class="bulk-bar"><span class="muted">Seleccionar:</span> <button type="button" class="btn ghost small" data-pick="all">Todos</button> <button type="button" class="btn ghost small" data-pick="unsent">Sin enviar</button> <button type="button" class="btn ghost small" data-pick="none">Ninguno</button>' +
         '<span class="bulk-count muted"></span><span class="bulk-acts"><button type="button" class="btn small" data-bulk="email">✉️ Enviar email</button> <button type="button" class="btn small" data-bulk="whatsapp">💬 Enviar WhatsApp</button> <button type="button" class="btn small" data-bulk="both">✉️ + 💬 Los dos</button></span></div>' +
@@ -925,7 +972,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
           '<span class="muted">Sin contacto</span>';
         if (r.coupon_code) sentTxt += '<br><span class="muted">Cupón ' + esc(r.coupon_code) + (r.coupon_pct ? ' · ' + Number(r.coupon_pct) + '%' : '') + '</span>';
         return '<tr><td>' + (canPick(r) ? '<input type="checkbox" class="pick" data-id="' + esc(r.id) + '" aria-label="Seleccionar">' : '') + '</td><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '') + '<br><span class="muted">' + esc(r.email || '') + (r.email && r.phone ? '<br>' : '') + esc(r.phone || '') + '</span></td><td>' + (r.products || []).map(function (p) { return esc(p.name) + (p.quantity > 1 ? ' ×' + p.quantity : ''); }).join('<br>') + '</td><td class="num">' + money(r.total) + '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + sentTxt + (r.recovered_total ? '<br><span class="muted">' + money(r.recovered_total) + '</span>' : '') + (r.error && r.status !== 'recovered' ? '<br><span class="muted">' + esc(r.error) + '</span>' : '') + '</td><td style="white-space:nowrap">' + acts + '</td></tr>';
-      }).join('') + '</table>' : '<div class="empty">Todavía no hay carritos registrados.' + (state.store.connected ? ' Tocá "Revisar ahora" para traerlos de Tiendanube.' : ' Conectá la tienda primero.') + '</div>';
+      }).join('') + '</table>' : (allRows.length ? '<div class="empty">Ningún carrito coincide con los filtros.</div>' : '<div class="empty">Todavía no hay carritos registrados.' + (state.store.connected ? ' Tocá "Revisar ahora" para traerlos de Tiendanube.' : ' Conectá la tienda primero.') + '</div>');
       if (rows.length) {
         var byId = {}; rows.forEach(function (r) { byId[r.id] = r; });
         var boxes = [].slice.call(t.querySelectorAll('input.pick')), all = t.querySelector('.pick-all');
@@ -982,6 +1029,8 @@ tr.picked td{background:rgba(59,130,246,.06)}
             .then(function () { toast('Recordatorio enviado'); views.carts(); }, function (e) { toast(e.message); views.carts(); });
         };
       });
+      }
+      draw(applyFilters());
     });
   };
 
