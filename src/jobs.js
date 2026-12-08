@@ -166,7 +166,14 @@ async function previewReminder(store, cart, cfg) {
     wa.text = (header ? '*' + fillT(header.text) + '*\n' : '') + fillT(body && body.text);
     wa.footer = footer ? footer.text : '';
     wa.buttons = ((t.components.find((c) => c.type === 'BUTTONS') || {}).buttons || []).map((b) => b.text);
-  } catch (e) { wa.error = e.message; }
+  } catch (e) {
+    // Sin permiso para leer la plantilla en Meta: usamos el texto que está cargado en el panel
+    if (tpl.previewText) {
+      wa.text = String(tpl.previewText).replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] != null ? params[Number(n) - 1] : `{{${n}}}`);
+      wa.footer = store.name || '';
+      wa.fromPanel = true;
+    } else wa.error = e.message;
+  }
   return {
     cart: { id: cart.id, name: cart.name, total: cart.total },
     coupon,

@@ -908,6 +908,9 @@ tr.picked td{background:rgba(59,130,246,.06)}
     { k: 'couponCode', l: 'Código fijo a ofrecer (opcional)', t: 'text', when: ['autoCoupon', false], help: 'Tiene que existir en Tiendanube → Descuentos. Se muestra en el email y como {code} en WhatsApp.' },
     { k: 'template.name', l: 'Plantilla de WhatsApp', t: 'text', def: 'carrito_abandonado', help: 'Nombre exacto de la plantilla aprobada en Meta', when: ['whatsapp', true] },
     { k: 'template.language', l: 'Idioma', t: 'text', def: 'es_AR', when: ['whatsapp', true] },
+    { k: 'template.previewText', l: 'Texto de la plantilla (solo para la vista previa)', t: 'textarea', full: 1, when: ['whatsapp', true],
+      def: '¡Hola {{1}}! 👋 Vimos que dejaste productos en tu carrito de Lupo y te los guardamos. Podés terminar tu compra desde acá: {{2}}\n\nSi tenés alguna duda con el talle o el envío, respondé este mensaje y te ayudamos.',
+      help: 'Copiá el texto aprobado en Meta, con {{1}}, {{2}}… donde van las variables. No cambia lo que se envía: el mensaje real es siempre la plantilla aprobada.' },
     { k: 'template.params', l: 'Variables, en orden', t: 'list', full: 1, def: ['{name}', '{url}'], help: 'Disponibles: {name} {product} {total} {url} {store} {code} {discount} {expires}', when: ['whatsapp', true] }
   ];
   // Vista previa del recordatorio (email + WhatsApp), con los cambios sin guardar
@@ -930,6 +933,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
         : '<div class="pv-chat"><div class="pv-bubble">' + esc(w.text || '').replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>') +
           (w.footer ? '<div class="pv-foot">' + esc(w.footer) + '</div>' : '') + '<div class="pv-time">ahora</div></div>' +
           (w.buttons && w.buttons.length ? w.buttons.map(function (b) { return '<div class="pv-btn">' + esc(b) + '</div>'; }).join('') : '') + '</div>' +
+          (w.fromPanel ? '<div class="muted" style="font-size:12px;margin-top:8px">Texto tomado del panel (campo "Texto de la plantilla"). Lo que se envía es la plantilla aprobada en Meta.</div>' : '') +
           (w.status && w.status !== 'APPROVED' ? '<div class="pv-warn">La plantilla está en estado ' + esc(w.status) + ' en Meta: todavía no se puede enviar.</div>' : '');
       body.innerHTML = info + '<div class="pv-cols">' +
         '<div><div class="pv-label">✉️ Email ' + (p.email.to ? 'a ' + esc(p.email.to) : '<span class="tag">sin email</span>') + '</div><div class="pv-subj">Asunto: <b>' + esc(p.email.subject) + '</b></div><iframe class="pv-mail" sandbox title="Email"></iframe></div>' +
