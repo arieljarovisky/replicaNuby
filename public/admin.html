@@ -125,6 +125,8 @@
 .pv-time{position:absolute;right:9px;bottom:4px;font-size:11px;color:#999}
 .pv-btn{background:#fff;max-width:92%;margin-top:3px;border-radius:8px;text-align:center;padding:9px;color:#027eb5;font-size:14px;box-shadow:0 1px 1px rgba(0,0,0,.08)}
 .pv-warn{background:#fff6e5;border:1px solid #f2d49b;border-radius:10px;padding:10px 12px;font-size:13px;margin-top:10px}
+.bulk-progress{padding:14px 16px}.bp-row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.bp-track{height:8px;background:#eee;border-radius:99px;overflow:hidden}.bp-fill{height:100%;background:#2e9e5b;transition:width .4s}
 .cart-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:14px 16px}
 .cart-filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted,#777);min-width:130px;flex:1 1 130px}
 .cart-filters .cf-q{flex:3 1 240px}
@@ -1031,6 +1033,26 @@ tr.picked td{background:rgba(59,130,246,.06)}
       });
       fbar.querySelector('.cf-clear').onclick = function () { state.cartFilters = null; views.carts(); };
       var sel = {}; // carritos seleccionados (sobreviven a los filtros)
+      var bulkBox = h('div', { 'class': 'card bulk-progress', style: 'display:none' });
+      view.insertBefore(bulkBox, fbar);
+      var watchBulk = function () {
+        clearTimeout(state.bulkTimer);
+        api('/stores/' + state.store.id + '/carts/remind-bulk-status').then(function (r) {
+          var j = r.job;
+          if (!j) { bulkBox.style.display = 'none'; return; }
+          var pct = j.total ? Math.round(j.done / j.total * 100) : 0;
+          var top = Object.keys(j.errs || {}).sort(function (a, b2) { return j.errs[b2] - j.errs[a]; })[0];
+          bulkBox.style.display = '';
+          bulkBox.innerHTML = '<div class="bp-row"><b>' + (j.running ? 'Enviando recordatorios… ' : 'Envío terminado: ') + j.done + ' de ' + j.total + '</b>' +
+            '<span class="muted">Enviados ' + j.ok + (j.bad ? ' · Sin enviar ' + j.bad + (top ? ' (' + esc(top) + ')' : '') : '') + '</span></div>' +
+            '<div class="bp-track"><div class="bp-fill" style="width:' + pct + '%"></div></div>' +
+            (j.running ? '<div class="muted" style="font-size:12px;margin-top:6px">Se envía desde el servidor: podés cerrar esta página.</div>' : '');
+          if (j.running) state.bulkTimer = setTimeout(function () { if (document.body.contains(bulkBox)) watchBulk(); }, 2500);
+          else if (state.bulkWasRunning) { state.bulkWasRunning = false; views.carts(); return; }
+          if (j.running) state.bulkWasRunning = true;
+        }, function () {});
+      };
+      watchBulk();
       function draw(rows) {
       fbar.querySelector('.cf-sum').textContent = 'Mostrando ' + rows.length + ' de ' + allRows.length + ' carritos · ' + money(rows.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0)) + ' en total';
       var VIA = { whatsapp: 'WhatsApp', email: 'email' };
@@ -1039,7 +1061,9 @@ tr.picked td{background:rgba(59,130,246,.06)}
       t.innerHTML = rows.length ? '<div class="bulk-bar"><span class="muted">Seleccionar:</span> <button type="button" class="btn ghost small" data-pick="all">Todos</button> <button type="button" class="btn ghost small" data-pick="unsent">Sin enviar</button> <button type="button" class="btn ghost small" data-pick="none">Ninguno</button>' +
         '<span class="bulk-count muted"></span><span class="bulk-acts"><button type="button" class="btn small" data-bulk="email">✉️ Enviar email</button> <button type="button" class="btn small" data-bulk="whatsapp">💬 Enviar WhatsApp</button> <button type="button" class="btn small" data-bulk="both">✉️ + 💬 Los dos</button></span></div>' +
         '<table><tr><th style="width:30px"><input type="checkbox" class="pick-all" aria-label="Seleccionar todos"></th><th>Fecha</th><th>Cliente</th><th>Productos</th><th class="num">Total</th><th>Estado</th><th>Enviar ahora</th></tr>' + rows.map(function (r) {
-        var tg = tags[r.status] || ['', r.status];
+        var notAuto = r.status === 'skipped' && /anterior a la activación/.test(r.error || '');
+        var tg = notAuto ? tags.pending : (tags[r.status] || ['', r.status]);
+        if (notAuto) r = Object.assign({}, r, { error: '' });
         var sentTxt = r.sent_at ? '<br><span class="muted">' + (r.sent_via ? 'Por ' + r.sent_via.split(',').map(function (v) { return VIA[v] || v; }).join(' y ') + ' · ' : '') + dt(r.sent_at) + (r.reminders > 1 ? ' · ' + r.reminders + ' envíos' : '') + '</span>' : '';
         var acts = '<button class="btn ghost small" data-preview="' + esc(r.id) + '" type="button" title="Ver el mensaje que le llegaría">👁</button> ' + (r.status === 'recovered' ? '' :
           (r.email ? '<button class="btn ghost small" data-remind="' + esc(r.id) + '" data-ch="email" type="button">✉️ Email</button> ' : '') +
@@ -1076,21 +1100,8 @@ tr.picked td{background:rgba(59,130,246,.06)}
             if (!confirm('¿Mandar el recordatorio por ' + noun + ' a ' + ids.length + ' cliente' + (ids.length > 1 ? 's' : '') + ' ahora?' + (already ? '\n\n' + already + ' ya recibieron un recordatorio antes y lo van a recibir de nuevo.' : '') + (cfg.autoCoupon ? '\n\nA cada uno se le crea su cupón según el monto del carrito.' : ''))) return;
             var btns = [].slice.call(t.querySelectorAll('[data-bulk],[data-pick],input.pick,.pick-all'));
             btns.forEach(function (x) { x.disabled = true; });
-            var ok = 0, bad = 0, errs = {}, done = 0;
-            var next = function () {
-              if (!ids.length) {
-                var top = Object.keys(errs).sort(function (a, b2) { return errs[b2] - errs[a]; })[0];
-                toast('Enviados: ' + ok + (bad ? ' · Sin enviar: ' + bad + (top ? ' (' + top + ')' : '') : ''));
-                return views.carts();
-              }
-              var chunk = ids.splice(0, 10);
-              count.textContent = 'Enviando… ' + done + ' de ' + (done + chunk.length + ids.length);
-              api('/stores/' + state.store.id + '/carts/remind-bulk', { method: 'POST', body: { ids: chunk, channel: ch } }).then(function (res) {
-                (res.results || []).forEach(function (x) { if (x.ok) ok++; else { bad++; errs[x.error] = (errs[x.error] || 0) + 1; } });
-                done += chunk.length; next();
-              }, function (e) { bad += chunk.length; errs[e.message] = (errs[e.message] || 0) + chunk.length; done += chunk.length; next(); });
-            };
-            next();
+            api('/stores/' + state.store.id + '/carts/remind-bulk-start', { method: 'POST', body: { ids: ids, channel: ch } })
+              .then(function () { sel = {}; watchBulk(); }, function (e) { toast(e.message); views.carts(); });
           };
         });
         refresh();

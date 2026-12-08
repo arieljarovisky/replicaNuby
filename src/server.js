@@ -592,6 +592,39 @@ admin.post('/stores/:id/carts/preview', asyncH(async (req, res) => {
   res.json(await jobs.previewFor(s, cartId, override));
 }));
 
+// Envío masivo en segundo plano: sigue aunque se cierre el panel
+const bulkJobs = new Map(); // storeId -> trabajo
+admin.post('/stores/:id/carts/remind-bulk-start', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const cur = bulkJobs.get(String(s.id));
+  if (cur && cur.running) return res.status(409).json({ error: 'Ya hay un envío en curso', job: cur.view() });
+  const b = req.body || {};
+  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String).filter((x) => /^\d{1,20}$/.test(x)))].slice(0, 1000);
+  if (!ids.length) return res.status(400).json({ error: 'No elegiste carritos' });
+  const only = ['whatsapp', 'email', 'both'].indexOf(b.channel) > -1 ? b.channel : 'both';
+  const job = { running: true, total: ids.length, done: 0, ok: 0, bad: 0, errs: {}, channel: only, startedAt: new Date().toISOString(), finishedAt: null };
+  job.view = () => ({ running: job.running, total: job.total, done: job.done, ok: job.ok, bad: job.bad, errs: job.errs, channel: job.channel, startedAt: job.startedAt, finishedAt: job.finishedAt });
+  bulkJobs.set(String(s.id), job);
+  (async () => {
+    for (const id of ids) {
+      try {
+        const fresh = (await getStore(s.id)) || s;
+        const r = await jobs.remindMany(fresh, [id], only);
+        if (r[0] && r[0].ok) job.ok++; else { job.bad++; const e = (r[0] && r[0].error) || 'error'; job.errs[e] = (job.errs[e] || 0) + 1; }
+      } catch (e) { job.bad++; job.errs[e.message] = (job.errs[e.message] || 0) + 1; }
+      job.done++;
+    }
+    job.running = false; job.finishedAt = new Date().toISOString();
+  })();
+  res.json({ job: job.view() });
+}));
+
+admin.get('/stores/:id/carts/remind-bulk-status', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const j = bulkJobs.get(String(s.id));
+  res.json({ job: j ? j.view() : null });
+}));
+
 admin.post('/stores/:id/carts/remind-bulk', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const b = req.body || {};
