@@ -415,6 +415,8 @@
       /* scratch */
       '.tw-scratch{position:relative;width:280px;height:150px;margin:6px auto 16px;border-radius:calc(var(--tw-r) + 4px);overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.15);user-select:none}',
       '.tw-scratch-cover{background:linear-gradient(135deg,#cfcfcf,#9e9e9e 50%,#d6d6d6)}',
+      /* Con el carrito u otra ventana del tema abierta, lo flotante de la app se esconde para no tapar "Iniciar compra" */
+      'body.modal-show .tw-fs,body.modal-show .tw-wa,body.modal-show .tw-launch,body.modal-show .tw-toast,body.modal-show .tw-sticky,body.modal-show .tw-wish-fab{opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .15s}',
       '.tw-db{position:fixed;top:0;left:0;right:0;z-index:1001;width:100%;padding:10px 16px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;text-align:center;font-family:inherit;font-size:15px;line-height:1.4}',
       '.tw-db-i{width:20px;height:20px;flex-shrink:0;color:var(--db-accent)}',
       '.tw-db-b{color:var(--db-accent);letter-spacing:.06em;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}',
