@@ -199,16 +199,23 @@ async function recentSales(store) {
         city: (o.shipping_address && (o.shipping_address.city || o.shipping_address.province)) || o.billing_city || '',
         product: tn.pickLang(p.name),
         image: (p.image && (p.image.src || p.image)) || '',
+        productId: p.product_id ? String(p.product_id) : '',
         created_at: o.created_at
       };
     }).filter((x) => x.product).slice(0, 15);
-  }).then((list) => list.map((x) => ({ ...x, minutesAgo: Math.max(1, Math.round((Date.now() - new Date(x.created_at)) / 60000)) })));
+  }).then(async (list) => {
+    // Link al producto para que el aviso lleve a la página del producto al tocarlo
+    let info = {};
+    const ids = [...new Set(list.map((x) => x.productId).filter(Boolean))];
+    try { if (ids.length) info = await products(store, ids); } catch (e) {}
+    return list.map((x) => ({ ...x, url: (info[x.productId] && info[x.productId].url) || '', minutesAgo: Math.max(1, Math.round((Date.now() - new Date(x.created_at)) / 60000)) }));
+  });
 }
 
 async function products(store, ids) {
   if (!store.access_token) return {};
   const out = {};
-  for (const id of ids.slice(0, 12)) {
+  for (const id of ids.slice(0, 15)) {
     try {
       out[id] = await cached(`prod:${store.id}:${id}`, 30 * 60000, async () => {
         const p = await tn.get(store, `/products/${id}`);

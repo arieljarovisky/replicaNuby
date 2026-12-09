@@ -568,7 +568,7 @@
       '.tw-wa-tip{background:#fff;font-size:13px;padding:8px 12px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap}@media(max-width:767px){.tw-wa-tip{display:none}}',
       /* toast */
       '.tw-toast{position:fixed;bottom:20px;z-index:99975;display:flex;gap:12px;align-items:center;background:#fff;border-radius:var(--tw-r);box-shadow:0 8px 28px rgba(0,0,0,.15);padding:10px 14px 10px 10px;max-width:330px;font-size:13px;line-height:1.35;opacity:0;transform:translateY(16px);transition:opacity .3s,transform .3s;text-decoration:none;color:#1d1d1f}',
-      '.tw-toast.on{opacity:1;transform:none}.tw-toast.left{left:20px}.tw-toast.right{right:20px}.tw-toast img{width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none}.tw-toast small{display:block;opacity:.6;margin-top:2px}',
+      '.tw-toast.on{opacity:1;transform:none}a.tw-toast{cursor:pointer}a.tw-toast:hover{box-shadow:0 10px 32px rgba(0,0,0,.22)}.tw-toast.left{left:20px}.tw-toast.right{right:20px}.tw-toast img{width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none}.tw-toast small{display:block;opacity:.6;margin-top:2px}',
       '@media(max-width:767px){.tw-toast{left:10px!important;right:10px!important;max-width:none}}'
     ].join('');
     document.head.appendChild(el('style', { id: 'tw-css', text: css }));
@@ -1053,6 +1053,7 @@
         var t = root(el(url ? 'a' : 'div', url ? { 'class': 'tw-toast ' + cfg.position, href: url } : { 'class': 'tw-toast ' + cfg.position }));
         t.innerHTML = (safeUrl(it.image) ? '<img src="' + esc(it.image) + '" alt="">' : '') +
           '<div><b>' + esc(it.name || 'Alguien') + '</b>' + (it.city ? ' de ' + esc(it.city) : '') + ' compró <b>' + esc(it.product || '') + '</b><small>' + ago(it.minutesAgo || 0) + '</small></div>';
+        if (url) t.addEventListener('click', function () { emit('recent_sale_click', { product: it.productId || '' }); });
         relayoutBottom();
         requestAnimationFrame(function () { t.classList.add('on'); });
         setTimeout(function () { t.classList.remove('on'); setTimeout(function () { t.remove(); }, 400); }, cfg.displaySeconds * 1000);
