@@ -336,6 +336,22 @@ tr.picked td{background:rgba(59,130,246,.06)}
           { k: 'transferDiscount', l: '% de descuento por transferencia', t: 'number', help: '0 = no mostrar' }, { k: 'transferColor', l: 'Color', t: 'color' },
           { k: 'transferText', l: 'Texto después del precio', t: 'text' }, { k: 'buttonText', l: 'Texto del botón', t: 'text' },
           { k: 'buttonBg', l: 'Color del botón', t: 'color' }, { k: 'buttonColor', l: 'Texto del botón', t: 'color' }] }] },
+    { key: 'deliveryBar', icon: '⏱️', title: 'Barra de entrega', group: 'Inicio de la tienda', page: 'home',
+      desc: 'Barra negra arriba de todo: "Comprá dentro de 02:15:30 y te llega HOY". Calcula sola el día de llegada según la hora de corte, fines de semana y feriados.',
+      sections: [
+        { t: 'Cómo funciona', fields: [
+          { k: 'mode', l: 'Modo', t: 'choice', o: [['auto', 'Automático (cuenta regresiva)'], ['fixed', 'Mensaje fijo']] },
+          { k: 'cutoffHour', l: 'Hora de corte (0 a 23)', t: 'number', help: 'Hasta esta hora el pedido sale en el día.' },
+          { k: 'saturday', l: 'Despachamos los sábados', t: 'bool' },
+          { k: 'holidays', l: 'Días sin entregas (feriados)', t: 'list', full: 1, help: 'Una fecha por línea, en formato dd/mm/aaaa. La barra los saltea y promete el siguiente día hábil.' }] },
+        { t: 'Textos (modo automático)', fields: [
+          { k: 'countdownText', l: 'Antes del reloj', t: 'text' }, { k: 'countdownEnd', l: 'Después del reloj (se agrega HOY o MAÑANA)', t: 'text' },
+          { k: 'laterText', l: 'Fines de semana y feriados (se agrega el día)', t: 'text', full: 1 }] },
+        { t: 'Mensaje fijo', fields: [
+          { k: 'fixedText', l: 'Texto', t: 'text' }, { k: 'fixedHighlight', l: 'Destacado (en color)', t: 'text' }, { k: 'fixedEnd', l: 'Final (opcional)', t: 'text' }] },
+        { t: 'Colores', fields: [{ k: 'bg', l: 'Fondo', t: 'color' }, { k: 'color', l: 'Texto', t: 'color' }, { k: 'accent', l: 'Reloj, día e ícono', t: 'color' },
+          { k: 'replaceTheme', l: 'Ocultar la barra vieja del tema (la de la planilla)', t: 'bool', full: 1 }] }
+      ] },
     { key: 'quickshop', icon: '🛍️', title: 'Compra rápida prolija', group: 'Inicio de la tienda', page: 'home',
       desc: 'Mejora el diseño de la ventana de "Comprar" de los listados: foto más limpia, botones de talle y color parejos y todo más ordenado.',
       sections: [

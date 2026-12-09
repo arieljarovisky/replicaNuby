@@ -120,6 +120,13 @@
       applyDiscount: false, discountText: 'Promo por cantidad'
     },
 
+    deliveryBar: {
+      enabled: false, mode: 'auto', cutoffHour: 13, saturday: false, holidays: [],
+      countdownText: 'Comprá dentro de', countdownEnd: 'y te llega', laterText: 'Comprá ahora y te llega',
+      fixedText: 'Comprá hoy y te llega', fixedHighlight: '', fixedEnd: '',
+      bg: '#000000', color: '#ffffff', accent: '#29abe2', replaceTheme: true
+    },
+
     quickshop: { enabled: false, accent: '#2b201d', soft: '#f7f3f0', line: '#efebe7', pill: '#eaf4fb', pillText: '#2a6f9e' },
 
     freeShip: {
@@ -408,6 +415,10 @@
       /* scratch */
       '.tw-scratch{position:relative;width:280px;height:150px;margin:6px auto 16px;border-radius:calc(var(--tw-r) + 4px);overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.15);user-select:none}',
       '.tw-scratch-cover{background:linear-gradient(135deg,#cfcfcf,#9e9e9e 50%,#d6d6d6)}',
+      '.tw-db{position:fixed;top:0;left:0;right:0;z-index:1001;width:100%;padding:10px 16px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;text-align:center;font-family:inherit;font-size:15px;line-height:1.4}',
+      '.tw-db-i{width:20px;height:20px;flex-shrink:0;color:var(--db-accent)}',
+      '.tw-db-b{color:var(--db-accent);letter-spacing:.06em;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}',
+      '@media (max-width:768px){.tw-db{padding:8px 10px;gap:6px;font-size:12.5px}.tw-db-i{width:17px;height:17px}}',
       '.tw-fs{position:fixed;left:0;right:0;z-index:99990;padding:8px 14px 9px;box-shadow:0 -2px 12px rgba(0,0,0,.08);font-family:inherit;text-align:center}',
       '.tw-fs.bottom{bottom:0}.tw-fs.top{top:0;box-shadow:0 2px 12px rgba(0,0,0,.08)}',
       '.tw-fs-t{font-size:14px;font-weight:600;line-height:1.3}',
@@ -1945,6 +1956,118 @@
     document.head.appendChild(st);
   }
 
+
+  /* ================================================================== */
+  /* Barra de entrega: "Comprá dentro de 02:15:30 y te llega HOY"        */
+  /* ================================================================== */
+  function deliveryBar() {
+    var cfg = C.deliveryBar;
+    if (!cfg.enabled) return;
+    if (/\/checkout\//.test(location.pathname)) return;
+    var ZONA = 'America/Argentina/Buenos_Aires';
+    var DIAS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var NOMBRES = { Sun: 'EL DOMINGO', Mon: 'EL LUNES', Tue: 'EL MARTES', Wed: 'EL MIÉRCOLES', Thu: 'EL JUEVES', Fri: 'EL VIERNES', Sat: 'EL SÁBADO' };
+    var corte = Math.max(0, Math.min(23, Number(cfg.cutoffHour) || 0));
+    // Días sin entregas: "dd/mm/aaaa" → "aaaa-mm-dd"
+    var feriados = (Array.isArray(cfg.holidays) ? cfg.holidays : String(cfg.holidays || '').split(/[,\n]/)).map(function (x) {
+      var m = String(x).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+      return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
+    }).filter(Boolean);
+
+    // La barra vieja del tema (bloque de código) se oculta para que no haya dos
+    if (cfg.replaceTheme !== false) {
+      var hideOld = document.createElement('style');
+      hideOld.textContent = '#lupoEnvio{display:none!important}';
+      document.head.appendChild(hideOld);
+    }
+
+    var bar = el('div', { 'class': 'tw-db tw-root', role: 'status' });
+    bar.style.background = cfg.bg; bar.style.color = cfg.color; bar.style.setProperty('--db-accent', cfg.accent);
+    bar.innerHTML = '<svg class="tw-db-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 3h13v13H1z"/><path d="M14 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="17.5" cy="18.5" r="2"/></svg>' +
+      '<span class="tw-db-a"></span><strong class="tw-db-b"></strong><span class="tw-db-c"></span>';
+    var A = $('.tw-db-a', bar), B = $('.tw-db-b', bar), Cc = $('.tw-db-c', bar);
+    document.body.insertBefore(bar, document.body.firstChild);
+
+    function partes(fecha) {
+      var o = {};
+      new Intl.DateTimeFormat('en-US', { timeZone: ZONA, hour12: false, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        .formatToParts(fecha).forEach(function (x) { o[x.type] = x.value; });
+      return o;
+    }
+    function infoDia(base, salto) {
+      var d = new Date(Date.UTC(base.y, base.m - 1, base.d + salto, 12));
+      return { semana: DIAS[d.getUTCDay()], clave: d.toISOString().slice(0, 10) };
+    }
+    function habil(info) {
+      return info.semana !== 'Sun' && (cfg.saturday || info.semana !== 'Sat') && feriados.indexOf(info.clave) === -1;
+    }
+    function dd(n) { return n < 10 ? '0' + n : '' + n; }
+
+    function render() {
+      if (cfg.mode === 'fixed') {
+        A.textContent = cfg.fixedText || ''; B.textContent = cfg.fixedHighlight || ''; Cc.textContent = cfg.fixedEnd || '';
+        Cc.style.display = cfg.fixedEnd ? '' : 'none';
+        return;
+      }
+      var p = partes(new Date());
+      var hoy = { y: +p.year, m: +p.month, d: +p.day };
+      var seg = corte * 3600 - ((+p.hour % 24) * 3600 + (+p.minute) * 60 + (+p.second));
+      var hoyHabil = habil(infoDia(hoy, 0));
+      var salto = hoyHabil && seg > 0 ? 0 : 1;
+      while (salto < 60 && !habil(infoDia(hoy, salto))) salto++;
+      if (salto === 0 || (salto === 1 && hoyHabil)) {
+        var s2 = seg + salto * 86400;
+        A.textContent = cfg.countdownText;
+        B.textContent = dd(Math.floor(s2 / 3600)) + ':' + dd(Math.floor((s2 % 3600) / 60)) + ':' + dd(s2 % 60);
+        Cc.textContent = cfg.countdownEnd + ' ' + (salto === 0 ? 'HOY' : 'MAÑANA');
+        Cc.style.display = '';
+        return;
+      }
+      // Fin de semana, feriados o días sin entregas
+      A.textContent = cfg.laterText; B.textContent = NOMBRES[infoDia(hoy, salto).semana]; Cc.textContent = ''; Cc.style.display = 'none';
+    }
+
+    // Espacio arriba: corre la página y los encabezados fijos del tema debajo de la barra
+    var alto = 0, padOrig = null, movidos = [];
+    var SEL = 'header,nav,[class*="head"],[class*="Head"],[id*="head"],[class*="nav"],[class*="Nav"],[class*="sticky"],[class*="fixed"],[class*="topbar"],[class*="top-bar"]';
+    function califica(e) {
+      if (e === bar || bar.contains(e) || e.contains(bar) || e === document.body || e === document.documentElement) return false;
+      if (e.closest && e.closest('.tw-root, .modal, .modal-overlay, [class*="modal"], [role="dialog"], [aria-modal="true"]')) return false;
+      var st = getComputedStyle(e);
+      if (st.position !== 'sticky' && st.position !== 'fixed') return false;
+      if (e.getBoundingClientRect().width < innerWidth * 0.6) return false;
+      if (e.getAttribute('data-tw-db') === '1') return true;
+      var t = parseFloat(st.top);
+      return !isNaN(t) && t <= 2;
+    }
+    function ajustar() {
+      var h = bar.offsetHeight;
+      if (h !== alto) {
+        alto = h;
+        if (padOrig == null) padOrig = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
+        document.body.style.setProperty('padding-top', (padOrig + alto) + 'px', 'important');
+        document.documentElement.style.setProperty('scroll-padding-top', alto + 'px');
+      }
+      var lista = [].slice.call(document.querySelectorAll(SEL));
+      if (document.elementsFromPoint) [1, alto + 1].forEach(function (y) { [].push.apply(lista, document.elementsFromPoint(Math.floor(innerWidth / 2), y) || []); });
+      var vig = [];
+      lista.forEach(function (e) {
+        if (vig.indexOf(e) > -1 || !califica(e)) return;
+        if (e.style.top !== alto + 'px') e.style.setProperty('top', alto + 'px', 'important');
+        e.setAttribute('data-tw-db', '1'); vig.push(e);
+      });
+      movidos.forEach(function (e) { if (vig.indexOf(e) === -1) { e.style.removeProperty('top'); e.removeAttribute('data-tw-db'); } });
+      movidos = vig;
+    }
+    var pend = false;
+    function programar() { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; ajustar(); }); }
+    render(); ajustar();
+    setInterval(render, 1000);
+    addEventListener('resize', programar); addEventListener('scroll', programar, { passive: true });
+    setTimeout(ajustar, 600); setTimeout(ajustar, 2000);
+    try { new MutationObserver(programar).observe(document.body, { childList: true, subtree: false, attributes: true, attributeFilter: ['class', 'style'] }); } catch (e) {}
+  }
+
   /* ================================================================== */
   /* Arranque                                                            */
   /* ================================================================== */
@@ -1958,7 +2081,7 @@
     injectCSS();
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
-    [countdown, freeShip, quickshop, whatsapp, stickyCart, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
+    [countdown, deliveryBar, freeShip, quickshop, whatsapp, stickyCart, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();
