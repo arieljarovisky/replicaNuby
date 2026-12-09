@@ -2028,7 +2028,7 @@
     }
 
     // Espacio arriba: corre la página y los encabezados fijos del tema debajo de la barra
-    var alto = 0, padOrig = null, movidos = [];
+    var alto = 0, padCss = null, movidos = [];
     var SEL = 'header,nav,[class*="head"],[class*="Head"],[id*="head"],[class*="nav"],[class*="Nav"],[class*="sticky"],[class*="fixed"],[class*="topbar"],[class*="top-bar"]';
     function califica(e) {
       if (e === bar || bar.contains(e) || e.contains(bar) || e === document.body || e === document.documentElement) return false;
@@ -2044,9 +2044,9 @@
       var h = bar.offsetHeight;
       if (h !== alto) {
         alto = h;
-        if (padOrig == null) padOrig = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
-        document.body.style.setProperty('padding-top', (padOrig + alto) + 'px', 'important');
-        document.documentElement.style.setProperty('scroll-padding-top', alto + 'px');
+        // Regla con !important: el script viejo del tema pisa el estilo en línea del body
+        if (!padCss) { padCss = document.createElement('style'); document.head.appendChild(padCss); }
+        padCss.textContent = 'body{padding-top:' + alto + 'px!important}html{scroll-padding-top:' + alto + 'px}[data-lupo-movido]{top:' + alto + 'px!important}';
       }
       var lista = [].slice.call(document.querySelectorAll(SEL));
       if (document.elementsFromPoint) [1, alto + 1].forEach(function (y) { [].push.apply(lista, document.elementsFromPoint(Math.floor(innerWidth / 2), y) || []); });
