@@ -322,7 +322,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
     { key: 'reels', icon: '🎬', title: 'Carrusel de reels', group: 'Inicio de la tienda', page: 'home',
       desc: 'Videos verticales en el inicio con el producto, el precio y "Comprar".',
       sections: [{ t: 'Reels', fields: [{ k: 'title', l: 'Título', t: 'text', full: 1 }, { k: 'position', l: 'Dónde', t: 'select', o: [['beforeFooter', 'Antes del pie de página'], ['top', 'Arriba de todo'], ['before', 'Antes de una sección (avanzado)'], ['after', 'Después de una sección (avanzado)']] }, { k: 'anchor', l: 'Sección (avanzado)', t: 'text', ph: '.js-home-featured' },
-        { k: 'items', t: 'rows', full: 1, add: { productId: '', video: '' }, cols: [{ k: 'productId', l: 'Producto', t: 'product', w: '1.2fr' }, { k: 'video', l: 'Video (mp4)', t: 'media', w: '1.6fr' }] }] },
+        { k: 'items', t: 'rows', full: 1, add: { productId: '', video: '' }, cols: [{ k: 'productId', l: 'Producto', t: 'product', w: '1.2fr' }, { k: 'video', l: 'Video (mp4)', t: 'media', w: '1.6fr', poster: 'poster' }] }] },
         { t: 'Tamaño y movimiento', fields: [
           { k: 'cardWidth', l: 'Ancho de cada video en computadora (px)', t: 'number', help: 'Entre 120 y 600. Recomendado: 200 a 260' },
           { k: 'mobileWidth', l: 'Ancho en celular (% de la pantalla)', t: 'number', help: 'Entre 30 y 95. Ej. 60' },
@@ -475,13 +475,17 @@ tr.picked td{background:rgba(59,130,246,.06)}
           } });
         }
         else if (c.t === 'media') {
-          var tin = h('input', { type: 'text', value: v || '', placeholder: 'https://… o subí un archivo', oninput: function (e) { onv(e.target.value); } });
+          var tin = h('input', { type: 'text', value: v || '', placeholder: 'https://… o subí un archivo', oninput: function (e) { if (c.poster) row[c.poster] = ''; onv(e.target.value); } });
           var fin = h('input', { type: 'file', accept: 'video/*,image/*', style: 'display:none', onchange: function (e) {
             var f = e.target.files[0]; if (!f) return;
             up.textContent = 'Subiendo…'; up.style.pointerEvents = 'none';
             fetch('/admin/api/stores/' + state.store.id + '/media/upload', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f, credentials: 'same-origin' })
               .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Error'); return j; }); })
-              .then(function (j) { tin.value = j.url; onv(j.url); toast('Archivo subido'); }, function (x) { toast(x.message); })
+              .then(function (j) {
+                tin.value = j.url; onv(j.url);
+                if (c.poster && /^video\//.test(f.type || '')) return makePoster(f).then(function (pu) { if (pu) { row[c.poster] = pu; upd(); } toast('Video subido con portada'); });
+                toast('Archivo subido');
+              }, function (x) { toast(x.message); })
               .then(function () { up.textContent = 'Subir'; up.style.pointerEvents = ''; });
           } });
           var up = h('label', { 'class': 'btn ghost small', style: 'cursor:pointer;flex:none', text: 'Subir' }, [fin]);
@@ -496,6 +500,28 @@ tr.picked td{background:rgba(59,130,246,.06)}
     box.appendChild(h('div', {}, [h('button', { type: 'button', 'class': 'btn ghost small', text: '+ Agregar', onclick: function () { list.push(clone(f.add)); set(clone(list)); if (rerender) rerender(); } })]));
     if (chances) { box.appendChild(chances); showChances(); }
     return box;
+  }
+  // Saca el primer cuadro del video y lo sube como portada (para que el carrusel nunca muestre negro)
+  function makePoster(file) {
+    return new Promise(function (resolve) {
+      var v = document.createElement('video'), url = URL.createObjectURL(file), done = false;
+      function fin(x) { if (done) return; done = true; URL.revokeObjectURL(url); resolve(x || null); }
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+      v.onloadeddata = function () { try { v.currentTime = Math.min(0.3, (v.duration || 1) / 2); } catch (e) { fin(); } };
+      v.onseeked = function () {
+        try {
+          var w = Math.min(540, v.videoWidth || 540), hgt = Math.round(w * (v.videoHeight || 960) / (v.videoWidth || 540));
+          var cv = document.createElement('canvas'); cv.width = w; cv.height = hgt; cv.getContext('2d').drawImage(v, 0, 0, w, hgt);
+          cv.toBlob(function (b) {
+            if (!b) return fin();
+            fetch('/admin/api/stores/' + state.store.id + '/media/upload', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b, credentials: 'same-origin' })
+              .then(function (r) { return r.json(); }).then(function (j) { fin(j && j.url); }, function () { fin(); });
+          }, 'image/jpeg', 0.8);
+        } catch (e) { fin(); }
+      };
+      v.onerror = function () { fin(); };
+      setTimeout(fin, 15000);
+    });
   }
   function visible(f, obj) { if (!f.when) return true; var v = getPath(obj, f.when[0]); return f.when[1] === true ? !!v : Array.isArray(f.when[1]) ? f.when[1].indexOf(v) > -1 : v === f.when[1]; }
 

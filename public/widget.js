@@ -1326,7 +1326,7 @@
         var slides = items.map(function (it) {
           var p = products[it.productId] || (PREVIEW ? { name: 'Producto de ejemplo', price: '$ 24.990', priceValue: 24990, url: '#', image: '' } : null);
           var sl = el('div', { 'class': 'tw-rx-slide' });
-          var vw = el('div', { 'class': 'tw-rx-vid', html: '<video src="' + esc(it.video) + '" loop playsinline preload="metadata"></video>' });
+          var vw = el('div', { 'class': 'tw-rx-vid', html: '<video src="' + esc(it.video) + '"' + (safeUrl(it.poster) ? ' poster="' + esc(it.poster) + '"' : '') + ' loop playsinline preload="metadata"></video>' });
           var v = $('video', vw);
           var snd = el('button', { 'class': 'tw-rx-snd', type: 'button', 'aria-label': 'Sonido', html: ICON_SOUND });
           snd.onclick = function (e) {
@@ -1385,7 +1385,9 @@
       function buildCard(it) {
         var p = products[it.productId] || (PREVIEW ? { name: 'Producto de ejemplo', price: '$ 24.990', priceValue: 24990, url: '#', image: '' } : null);
         var card = el('div', { 'class': 'tw-reel' });
-        var vbox = el('div', { 'class': 'tw-reel-vid', html: '<video src="' + esc(it.video) + '" muted loop playsinline preload="metadata"></video>' });
+        // Portada (primer cuadro) para que nunca se vea negro; el video se carga recién al acercarse a la pantalla
+        var vbox = el('div', { 'class': 'tw-reel-vid', html: '<video data-src="' + esc(it.video) + '"' + (safeUrl(it.poster) ? ' poster="' + esc(it.poster) + '"' : '') + ' muted loop playsinline preload="none"></video>' });
+        if (safeUrl(it.poster)) vbox.style.background = '#111 url("' + esc(it.poster) + '") center/cover no-repeat';
         var video = $('video', vbox);
         var snd = el('button', { 'class': 'tw-reel-ctl r', type: 'button', 'aria-label': 'Activar sonido', html: ICON_MUTED });
         snd.onclick = function () {
@@ -1481,10 +1483,14 @@
       else if (anchor) insertAfter(wrap, anchor);
       else if (cfg.position === 'top') { var main = $('main') || document.body; main.insertBefore(wrap, main.firstChild); }
       else { var footer = $('footer'); if (footer) insertBefore(wrap, footer); else document.body.appendChild(wrap); }
+      function load(v) { if (!v.getAttribute('src') && v.getAttribute('data-src')) { v.src = v.getAttribute('data-src'); v.preload = 'auto'; } }
       if ('IntersectionObserver' in window) {
-        var io = new IntersectionObserver(function (en) { en.forEach(function (x) { var v = x.target; if (x.isIntersecting) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); } else v.pause(); }); }, { threshold: 0.5 });
-        $$('video', wrap).forEach(function (v) { io.observe(v); });
-      }
+        // Empieza a bajar el video una tarjeta y media antes de que aparezca
+        var near = new IntersectionObserver(function (en) { en.forEach(function (x) { if (x.isIntersecting) { load(x.target); near.unobserve(x.target); } }); }, { root: strip, rootMargin: '0px 60%' });
+        var io = new IntersectionObserver(function (en) { en.forEach(function (x) { var v = x.target; if (x.isIntersecting) { load(v); var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); } else v.pause(); }); }, { threshold: 0.5 });
+        // Espera a que el carrusel se ubique en la copia del medio antes de decidir qué cargar
+        setTimeout(function () { $$('video', wrap).forEach(function (v) { near.observe(v); io.observe(v); }); }, 250);
+      } else $$('video', wrap).forEach(load);
     });
   }
 
