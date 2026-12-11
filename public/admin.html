@@ -963,6 +963,70 @@ tr.picked td{background:rgba(59,130,246,.06)}
     { k: 'couponTemplate.previewText', l: 'Texto de la plantilla con cupón (para la vista previa y el chat)', t: 'textarea', full: 1, when: ['whatsapp', true],
       def: '¡Hola {{1}}! 👋 Vimos que dejaste productos en tu carrito de Lupo y te los guardamos. Para que termines tu compra te regalamos un {{2}} OFF con el código {{3}}, válido hasta el {{4}} (un solo uso).\n\nTerminá tu compra desde acá: {{5}}\n\nSi tenés alguna duda con el talle o el envío, respondé este mensaje y te ayudamos.' },
   ];
+  // Recordatorio de pago pendiente: pedidos hechos y no pagados (transferencia sin enviar, pago rechazado…)
+  var PENDINGPAY = [
+    { k: 'pendingPay.enabled', l: 'Recordar automáticamente los pedidos pendientes de pago', t: 'bool', full: 1, def: false },
+    { k: 'pendingPay.delayHours', l: 'Enviar después de (horas)', t: 'number', def: 3, when: ['pendingPay.enabled', true], help: 'Desde que se hizo el pedido. Antes de enviar se revisa que siga sin pagar.' },
+    { k: 'pendingPay.maxAgeHours', l: 'No enviar a pedidos de más de (horas)', t: 'number', def: 72, when: ['pendingPay.enabled', true] },
+    { k: 'pendingPay.email', l: 'Por email', t: 'bool', def: true },
+    { k: 'pendingPay.whatsapp', l: 'Por WhatsApp', t: 'bool', def: true },
+    { k: 'pendingPay.emailSubject', l: 'Asunto del email', t: 'text', full: 1, def: 'Tu pedido #{number} está esperando el pago', when: ['pendingPay.email', true] },
+    { k: 'pendingPay.emailText', l: 'Texto del email', t: 'textarea', full: 1, def: 'Hola {name}, recibimos tu pedido #{number} pero todavía no registramos el pago. Te lo guardamos: completalo para que podamos prepararlo y enviártelo.', when: ['pendingPay.email', true] },
+    { k: 'pendingPay.emailButton', l: 'Texto del botón', t: 'text', def: 'Ver cómo pagar mi pedido', when: ['pendingPay.email', true] },
+    { k: 'pendingPay.template.name', l: 'Plantilla de WhatsApp', t: 'text', def: 'pago_pendiente', when: ['pendingPay.whatsapp', true], help: 'Nombre exacto de la plantilla aprobada en Meta' },
+    { k: 'pendingPay.template.language', l: 'Idioma', t: 'text', def: 'es_AR', when: ['pendingPay.whatsapp', true] },
+    { k: 'pendingPay.template.params', l: 'Variables, en orden', t: 'list', full: 1, def: ['{name}', '{number}', '{total}', '{url}'], when: ['pendingPay.whatsapp', true], help: 'Disponibles: {name} {number} {total} {url} {product} {gateway} {store}. {url} abre la página del pedido con los datos para pagar.' },
+    { k: 'pendingPay.template.previewText', l: 'Texto de la plantilla (para la vista previa y el chat)', t: 'textarea', full: 1, when: ['pendingPay.whatsapp', true],
+      def: '¡Hola {{1}}! 👋 Recibimos tu pedido #{{2}} en Lupo por {{3}}, pero todavía no registramos el pago. Te lo guardamos para que puedas completarlo.\n\nAcá tenés los datos para pagar: {{4}}\n\nSi ya pagaste, ignorá este mensaje. Si tenés alguna duda, respondé y te ayudamos.' }
+  ];
+  function showPPPreview(orderId) {
+    var ov = h('div', { 'class': 'pv-ov' });
+    var box = h('div', { 'class': 'pv-box', html: '<div class="pv-head"><b>Vista previa: pago pendiente</b><button type="button" class="pv-x" aria-label="Cerrar">×</button></div><div class="pv-body"><div class="empty">Armando el mensaje…</div></div>' });
+    ov.appendChild(box); document.body.appendChild(ov);
+    var close = function () { ov.remove(); };
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    box.querySelector('.pv-x').onclick = close;
+    api('/stores/' + state.store.id + '/pending-orders/preview', { method: 'POST', body: { orderId: orderId, config: state.draft.abandoned } }).then(function (p) {
+      var w = p.whatsapp, body = box.querySelector('.pv-body');
+      body.innerHTML = '<p class="muted" style="margin:0 0 14px">Pedido <b>#' + esc(p.order.number || p.order.id) + '</b> · ' + esc(p.order.name || '—') + ' · ' + money(p.order.total) + '</p><div class="pv-cols">' +
+        '<div><div class="pv-label">✉️ Email ' + (p.email.to ? 'a ' + esc(p.email.to) : '<span class="tag">sin email</span>') + '</div><div class="pv-subj">Asunto: <b>' + esc(p.email.subject) + '</b></div><iframe class="pv-mail" sandbox title="Email"></iframe></div>' +
+        '<div><div class="pv-label">💬 WhatsApp ' + (w.to ? 'a +' + esc(w.to) : '<span class="tag">sin teléfono</span>') + '</div><div class="pv-chat"><div class="pv-bubble">' +
+        esc(w.text || '').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>') + '<div class="pv-time">ahora</div></div></div>' +
+        '<div class="muted" style="font-size:12px;margin-top:8px">Lo que se envía es la plantilla "' + esc(w.template) + '" aprobada en Meta.</div></div></div>';
+      body.querySelector('.pv-mail').srcdoc = p.email.html;
+    }, function (e) { box.querySelector('.pv-body').innerHTML = '<div class="pv-warn">' + esc(e.message) + '</div>'; });
+  }
+  function pendingPayCard(cfg) {
+    PENDINGPAY.forEach(function (f) { if (getPath(cfg, f.k) === undefined && f.def !== undefined) setPath(cfg, f.k, clone(f.def)); });
+    var pp = cfg.pendingPay || {};
+    var fs = h('div', { 'class': 'fields' });
+    PENDINGPAY.forEach(function (f) { if (visible(f, cfg)) fs.appendChild(fieldEl(f, cfg, function () { setDirty(true); if (f.t === 'bool') views.carts(); })); });
+    var list = h('div', { 'class': 'tbl', style: 'margin-top:16px', html: '<div class="empty">Cargando pedidos…</div>' });
+    var card = h('div', { 'class': 'card' }, [h('h2', { text: '💳 Pagos pendientes' }),
+      h('p', { 'class': 'muted', style: 'margin:0 0 14px', text: 'Pedidos que se hicieron pero no se pagaron (por ejemplo, transferencia sin enviar). El mensaje lleva a la página del pedido, con los datos para pagar. Si el cliente dejó un carrito y después hizo un pedido sin pagar, se le recuerda el pago y no el carrito viejo.' }),
+      fs,
+      h('p', { 'class': 'muted', style: 'margin-top:12px', text: 'El envío automático solo contacta pedidos hechos después de activarlo' + (pp.enabledAt ? ' (activado el ' + dt(pp.enabledAt) + ')' : '') + '. Desde la lista podés escribirle a mano a cualquier pedido pendiente.' }),
+      h('div', { 'class': 'row', style: 'margin-top:12px' }, [h('button', { 'class': 'btn', type: 'button', text: '👁 Vista previa del mensaje', onclick: function () { showPPPreview(null); } })]),
+      list]);
+    var tags = { pending: ['', 'Sin enviar'], sent: ['blue', 'Enviado'], paid: ['ok', 'Pagado'], failed: ['bad', 'Error'], skipped: ['', 'Omitido'] };
+    api('/stores/' + state.store.id + '/pending-orders').then(function (rows) {
+      if (!rows.length) { list.innerHTML = '<div class="empty">Todavía no hay pedidos pendientes registrados. Aparecen acá una vez activado el recordatorio.</div>'; return; }
+      list.innerHTML = '<table><thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Medio de pago</th><th>Estado</th><th></th></tr></thead><tbody>' + rows.map(function (r) {
+        var tg = tags[r.status] || ['', r.status];
+        return '<tr><td>#' + esc(r.number || r.id) + '</td><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '—') + '<br><small class="muted">' + esc(r.email || '') + (r.phone ? ' · ' + esc(r.phone) : '') + '</small></td><td>' + money(r.total) + '</td><td>' + esc(r.gateway || '—') +
+          '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + (r.sent_via ? '<br><small class="muted">' + esc(r.sent_via) + '</small>' : '') + (r.error ? '<br><small class="muted">' + esc(r.error) + '</small>' : '') +
+          '</td><td style="white-space:nowrap"><button type="button" class="btn ghost small" data-ppv="' + r.id + '">👁</button> ' + (r.status === 'paid' ? '' : '<button type="button" class="btn ghost small" data-pps="' + r.id + '">Enviar</button>') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+      list.querySelectorAll('[data-ppv]').forEach(function (b) { b.onclick = function () { showPPPreview(b.getAttribute('data-ppv')); }; });
+      list.querySelectorAll('[data-pps]').forEach(function (b) { b.onclick = function () {
+        if (!confirm('¿Mandar el recordatorio de pago a este cliente ahora?')) return;
+        b.disabled = true;
+        api('/stores/' + state.store.id + '/pending-orders/' + b.getAttribute('data-pps') + '/remind', { method: 'POST', body: {} }).then(function (r) { toast('Enviado por ' + r.via.join(' y ') + (r.error ? ' (' + r.error + ')' : '')); views.carts(); }, function (e) { toast(e.message); b.disabled = false; });
+      }; });
+    }, function (e) { list.innerHTML = '<div class="pv-warn">' + esc(e.message) + '</div>'; });
+    return card;
+  }
+
   // Vista previa del recordatorio (email + WhatsApp), con los cambios sin guardar
   function showPreview(cartId) {
     var ov = h('div', { 'class': 'pv-ov' });
@@ -1015,6 +1079,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
         h('span', { 'class': 'sp' }), testIn,
         h('button', { 'class': 'btn ghost', type: 'button', text: 'Enviar prueba', onclick: function () { api('/stores/' + state.store.id + '/test-whatsapp', { method: 'POST', body: { phone: testIn.value, which: 'abandoned' } }).then(function (r) { toast('Enviado a ' + r.to); }, function (e) { toast(e.message); }); } }),
         h('button', { 'class': 'btn ghost', type: 'button', text: 'Revisar ahora', onclick: function (ev) { ev.target.disabled = true; api('/stores/' + state.store.id + '/run-jobs', { method: 'POST', body: {} }).then(function (r) { toast(r.abandonedError || ('Revisados: ' + ((r.abandoned || {}).fetched || 0) + ' · enviados: ' + ((r.abandoned || {}).sent || 0))); views.carts(); }, function (e) { toast(e.message); ev.target.disabled = false; }); } })])]));
+    view.appendChild(pendingPayCard(cfg));
     var t = h('div', { 'class': 'card tbl', html: '<div class="empty">Cargando…</div>' });
     view.appendChild(t);
     api('/stores/' + state.store.id + '/carts').then(function (allRows) {

@@ -96,6 +96,27 @@ async function migrate() {
     ALTER TABLE abandoned_carts ADD COLUMN IF NOT EXISTS coupon_code TEXT;
     ALTER TABLE abandoned_carts ADD COLUMN IF NOT EXISTS coupon_pct NUMERIC;
     ALTER TABLE abandoned_carts ADD COLUMN IF NOT EXISTS coupon_expires TIMESTAMPTZ;
+    CREATE TABLE IF NOT EXISTS pending_orders (
+      id BIGINT NOT NULL,
+      store_id BIGINT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      number TEXT,
+      token TEXT,
+      email TEXT,
+      phone TEXT,
+      name TEXT,
+      total NUMERIC,
+      products JSONB,
+      gateway TEXT,
+      tn_created_at TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'pending',
+      sent_at TIMESTAMPTZ,
+      sent_via TEXT,
+      reminders INT NOT NULL DEFAULT 0,
+      error TEXT,
+      paid_at TIMESTAMPTZ,
+      PRIMARY KEY (store_id, id)
+    );
+    CREATE INDEX IF NOT EXISTS pending_orders_status ON pending_orders (store_id, status);
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS variant TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS mode TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS prize_index INT;

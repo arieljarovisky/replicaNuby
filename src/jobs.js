@@ -66,8 +66,16 @@ async function syncAbandoned(store) {
       continue;
     }
     // ¿Ya compró? (pedido con el mismo email después del carrito)
-    if (await alreadyBought(store, cart)) {
+    const after = await ordersAfterCart(store, cart);
+    if (after.some(isPaid)) {
       await query(`UPDATE abandoned_carts SET status='skipped', error='ya compró' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
+      continue;
+    }
+    // Hizo un pedido pero no lo pagó: no le recordamos el carrito viejo, le llega el recordatorio de pago pendiente
+    const unpaid = after.find((o) => String(o.payment_status || '').toLowerCase() === 'pending');
+    if (unpaid && (cfg.pendingPay || {}).enabled) {
+      await query(`UPDATE abandoned_carts SET status='skipped', error=$3 WHERE store_id=$1 AND id=$2`,
+        [store.id, cart.id, 'tiene el pedido #' + (unpaid.number || unpaid.id) + ' pendiente de pago (se le recuerda el pago)']);
       continue;
     }
     const r = await sendReminder(store, cart, cfg, ch);
@@ -287,18 +295,179 @@ async function remindMany(store, ids, only) {
   return results;
 }
 
-async function alreadyBought(store, cart) {
-  if (!cart.email) return false;
+// Pedidos del mismo cliente hechos después del carrito
+async function ordersAfterCart(store, cart) {
+  if (!cart.email) return [];
   try {
     const since = new Date(cart.tn_created_at).toISOString();
-    const orders = await tn.get(store, `/orders?created_at_min=${encodeURIComponent(since)}&q=${encodeURIComponent(cart.email)}&per_page=50&fields=id,contact_email,customer,payment_status,status`);
-    // Solo cuenta como "ya compró" si el pedido está pagado: un pedido pendiente de pago igual recibe el recordatorio
-    return Array.isArray(orders) && orders.some((o) => {
+    const orders = await tn.get(store, `/orders?created_at_min=${encodeURIComponent(since)}&q=${encodeURIComponent(cart.email)}&per_page=50&fields=id,number,contact_email,customer,payment_status,status`);
+    return (Array.isArray(orders) ? orders : []).filter((o) => {
       const em = (o.contact_email || (o.customer && o.customer.email) || '').toLowerCase();
-      const paid = ['paid', 'authorized'].indexOf(String(o.payment_status || '').toLowerCase()) > -1 && o.status !== 'cancelled';
-      return em && em === cart.email.toLowerCase() && paid;
+      return em && em === cart.email.toLowerCase() && o.status !== 'cancelled';
     });
-  } catch { return false; }
+  } catch { return []; }
+}
+const isPaid = (o) => ['paid', 'authorized'].indexOf(String(o.payment_status || '').toLowerCase()) > -1;
+// "Ya compró" solo si el pedido está pagado
+async function alreadyBought(store, cart) {
+  return (await ordersAfterCart(store, cart)).some(isPaid);
+}
+
+/* ------------------------------------------------------------------ */
+/* Pedidos pendientes de pago                                          */
+/* ------------------------------------------------------------------ */
+const PP_DEFAULT_TPL = { name: 'pago_pendiente', language: 'es_AR', params: ['{name}', '{number}', '{total}', '{url}'] };
+function ppCfg(store, override) {
+  const a = (override || cfgOf(store).abandoned || {});
+  return Object.assign({ enabled: false, delayHours: 3, maxAgeHours: 72, whatsapp: true, email: true }, a.pendingPay || {}, { defaultCountry: a.defaultCountry });
+}
+// Página del pedido para el cliente (ahí están los datos para transferir o el botón para pagar)
+function orderUrl(store, o) {
+  const base = tn.storeUrl(store);
+  return base && o.token ? `${base}/checkout/v3/success/${o.id}/${o.token}` : base || '';
+}
+function ppVars(store, o) {
+  return {
+    name: (function (n) { n = String(n || '').trim().split(/\s+/)[0] || ''; return n ? n.charAt(0).toLocaleUpperCase('es') + n.slice(1).toLocaleLowerCase('es') : 'Hola'; })(o.name),
+    number: o.number ? String(o.number) : String(o.id),
+    total: moneyAR(o.total),
+    url: orderUrl(store, o),
+    product: (o.products || [])[0] ? o.products[0].name : '',
+    gateway: o.gateway || '',
+    store: store.name || ''
+  };
+}
+function ppEmail(store, o, cfg, vars) {
+  const items = (o.products || []).slice(0, 8).map((p) => `
+    <tr><td style="padding:8px 0;width:64px">${/^https?:|^\/\//.test(p.image || '') ? `<img src="${escH(String(p.image).replace(/^\/\//, 'https://'))}" width="56" height="56" style="border-radius:8px;object-fit:cover;display:block" alt="">` : ''}</td>
+    <td style="padding:8px 10px;font-size:14px">${escH(p.name)}${p.quantity > 1 ? ` <span style="color:#888">×${p.quantity}</span>` : ''}</td>
+    <td style="padding:8px 0;font-size:14px;text-align:right;white-space:nowrap">${moneyAR(Number(p.price) * (Number(p.quantity) || 1))}</td></tr>`).join('');
+  const intro = escH(msg.fill(cfg.emailText || 'Hola {name}, recibimos tu pedido #{number} pero todavía no registramos el pago. Te lo guardamos: completalo para que podamos prepararlo y enviártelo.', vars)).replace(/\n/g, '<br>');
+  return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;color:#222">
+    <h2 style="margin:0 0 10px">${escH(msg.fill(cfg.emailTitle || 'Tu pedido #{number} está esperando el pago', vars))}</h2>
+    <p style="font-size:15px;line-height:1.5;margin:0 0 18px">${intro}</p>
+    <table style="width:100%;border-collapse:collapse;border-top:1px solid #eee;border-bottom:1px solid #eee">${items}</table>
+    ${o.total ? `<p style="text-align:right;font-size:16px;margin:12px 0 0"><b>Total: ${moneyAR(o.total)}</b></p>` : ''}
+    ${vars.gateway ? `<p style="font-size:13px;color:#666;margin:6px 0 0;text-align:right">Medio de pago elegido: ${escH(vars.gateway)}</p>` : ''}
+    ${vars.url ? `<p style="text-align:center;margin:26px 0 8px"><a href="${escH(vars.url)}" style="display:inline-block;background:#222;color:#fff;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px">${escH(cfg.emailButton || 'Ver cómo pagar mi pedido')}</a></p>
+    <p style="font-size:12px;color:#888;text-align:center;margin:0 0 20px">Ahí vas a encontrar los datos para transferir o el botón para pagar.</p>` : ''}
+    <p style="font-size:13px;color:#555;text-align:center">${escH(msg.fill(cfg.emailFooter || 'Si ya pagaste, ignorá este mensaje. Si tenés alguna duda, respondé este correo.', vars))}</p>
+    <p style="font-size:12px;color:#888;text-align:center">${escH(store.name || '')}</p></div>`;
+}
+function ppTpl(cfg) { return cfg.template && cfg.template.name ? cfg.template : PP_DEFAULT_TPL; }
+
+async function fetchOrder(store, id) {
+  return tn.get(store, `/orders/${id}?fields=id,number,token,payment_status,status,contact_email,contact_name,contact_phone,customer,total,products,gateway_name,payment_details,created_at`);
+}
+function orderRow(o) {
+  const c = o.customer || {};
+  return {
+    id: o.id, number: o.number != null ? String(o.number) : null, token: o.token || null,
+    email: o.contact_email || c.email || null, phone: o.contact_phone || c.phone || null, name: o.contact_name || c.name || null,
+    total: Number(o.total) || null, gateway: o.gateway_name || (o.payment_details && o.payment_details.method) || null,
+    products: (o.products || []).map((p) => ({ name: tn.pickLang(p.name), quantity: p.quantity, price: p.price, image: p.image && (p.image.src || p.image) })),
+    created_at: o.created_at || null
+  };
+}
+
+async function syncPendingOrders(store, override) {
+  const cfg = ppCfg(store, override);
+  if (!store.access_token || !cfg.enabled) return { fetched: 0, sent: 0 };
+  const maxAge = Math.max(6, Number(cfg.maxAgeHours) || 72);
+  const since = new Date(Math.max(Date.now() - maxAge * 3600000, cfg.enabledAt ? Date.parse(cfg.enabledAt) : Date.now())).toISOString();
+  let list = [];
+  try { list = await tn.get(store, `/orders?payment_status=pending&status=open&created_at_min=${encodeURIComponent(since)}&per_page=100&fields=id,number,token,payment_status,status,contact_email,contact_name,contact_phone,customer,total,products,gateway_name,payment_details,created_at`); }
+  catch (e) { if (e.status !== 404) throw e; }
+  for (const o of (Array.isArray(list) ? list : [])) {
+    const r = orderRow(o);
+    await query(`INSERT INTO pending_orders (id, store_id, number, token, email, phone, name, total, products, gateway, tn_created_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+                 ON CONFLICT (store_id, id) DO UPDATE SET token=EXCLUDED.token, total=EXCLUDED.total, products=EXCLUDED.products, gateway=EXCLUDED.gateway,
+                   email=COALESCE(EXCLUDED.email, pending_orders.email), phone=COALESCE(EXCLUDED.phone, pending_orders.phone), name=COALESCE(EXCLUDED.name, pending_orders.name)`,
+      [r.id, store.id, r.number, r.token, r.email, r.phone, r.name, r.total, JSON.stringify(r.products), r.gateway, r.created_at]);
+  }
+  const delay = Math.max(0.25, Number(cfg.delayHours) || 3);
+  const { rows } = await query(`SELECT * FROM pending_orders WHERE store_id=$1 AND status='pending'
+      AND tn_created_at <= now() - ($2 || ' minutes')::interval AND tn_created_at >= $3 ORDER BY tn_created_at LIMIT 30`,
+    [store.id, String(Math.round(delay * 60)), since]);
+  let sent = 0;
+  for (const row of rows) {
+    const r = await sendPendingReminder(store, row, cfg, channelsOf(cfg));
+    if (r.ok) sent++;
+  }
+  return { fetched: Array.isArray(list) ? list.length : 0, sent };
+}
+
+// Antes de escribir se vuelve a consultar el pedido: si ya se pagó o se canceló, no se manda nada
+async function sendPendingReminder(store, row, cfg, ch) {
+  let o;
+  try { o = await fetchOrder(store, row.id); } catch (e) { o = null; }
+  if (o) {
+    if (isPaid(o)) { await query(`UPDATE pending_orders SET status='paid', paid_at=now(), error=NULL WHERE store_id=$1 AND id=$2`, [store.id, row.id]); return { ok: false, error: 'El pedido ya está pagado' }; }
+    if (o.status === 'cancelled' || String(o.payment_status).toLowerCase() !== 'pending') {
+      await query(`UPDATE pending_orders SET status='skipped', error=$3 WHERE store_id=$1 AND id=$2`, [store.id, row.id, 'pedido ' + (o.status === 'cancelled' ? 'cancelado' : o.payment_status)]);
+      return { ok: false, error: 'El pedido ya no está pendiente de pago' };
+    }
+    Object.assign(row, orderRow(o));
+  }
+  const vars = ppVars(store, row);
+  const via = [], errors = [];
+  const to = msg.normalizePhone(row.phone, cfg.defaultCountry || '54');
+  if (ch.whatsapp) {
+    if (!to) errors.push('WhatsApp: sin teléfono válido');
+    else {
+      const tpl = ppTpl(cfg);
+      try {
+        await msg.sendWhatsAppTemplate(store.id, to, tpl, vars, 'pending_payment');
+        via.push('whatsapp');
+        msg.logToBot(to, row.name || '', waText(tpl, vars), 'pago_pendiente').catch(() => {});
+      } catch (e) { errors.push('WhatsApp: ' + e.message); }
+    }
+  }
+  if (ch.email) {
+    if (!row.email) errors.push('Email: sin email');
+    else {
+      try { await msg.sendEmail(store.id, row.email, msg.fill(cfg.emailSubject || 'Tu pedido #{number} está esperando el pago', vars), ppEmail(store, row, cfg, vars), 'pending_payment'); via.push('email'); }
+      catch (e) { errors.push('Email: ' + e.message); }
+    }
+  }
+  const err = errors.length ? errors.join(' · ').slice(0, 300) : null;
+  if (via.length) await query(`UPDATE pending_orders SET status='sent', sent_at=now(), sent_via=$3, error=$4, reminders=reminders+1 WHERE store_id=$1 AND id=$2`, [store.id, row.id, via.join(','), err]);
+  else await query(`UPDATE pending_orders SET status=CASE WHEN status='sent' THEN status ELSE 'failed' END, error=$3 WHERE store_id=$1 AND id=$2`, [store.id, row.id, err || 'sin canales para enviar']);
+  return { ok: via.length > 0, via, error: err };
+}
+
+// Envío manual desde el panel: sirve para cualquier pedido pendiente, aunque sea anterior a la activación
+async function remindPendingNow(store, orderId, only) {
+  const cfg = ppCfg(store);
+  let { rows } = await query('SELECT * FROM pending_orders WHERE store_id=$1 AND id=$2', [store.id, orderId]);
+  if (!rows[0]) {
+    const o = await fetchOrder(store, orderId);
+    if (!o) throw Object.assign(new Error('Pedido no encontrado'), { status: 404 });
+    const r = orderRow(o);
+    await query(`INSERT INTO pending_orders (id, store_id, number, token, email, phone, name, total, products, gateway, tn_created_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
+      [r.id, store.id, r.number, r.token, r.email, r.phone, r.name, r.total, JSON.stringify(r.products), r.gateway, r.created_at]);
+    rows = (await query('SELECT * FROM pending_orders WHERE store_id=$1 AND id=$2', [store.id, orderId])).rows;
+  }
+  const ch = channelsOf(cfg, only);
+  const r = await sendPendingReminder(store, rows[0], cfg, ch);
+  if (!r.ok) throw new Error(r.error || 'No se pudo enviar');
+  return r;
+}
+
+async function previewPending(store, orderId, override) {
+  const cfg = ppCfg(store, override);
+  let row = null;
+  if (orderId) row = (await query('SELECT * FROM pending_orders WHERE store_id=$1 AND id=$2', [store.id, orderId])).rows[0];
+  if (!row) row = (await query("SELECT * FROM pending_orders WHERE store_id=$1 ORDER BY tn_created_at DESC LIMIT 1", [store.id])).rows[0];
+  if (!row) row = { id: 0, number: '1234', name: 'María', total: 45000, email: 'cliente@ejemplo.com', phone: '', gateway: 'Transferencia / Depósito', products: [{ name: 'Producto de ejemplo', quantity: 1, price: 45000 }], token: 'x' };
+  const vars = ppVars(store, row), tpl = ppTpl(cfg);
+  return {
+    order: { id: String(row.id), number: row.number, name: row.name, total: row.total },
+    email: { to: row.email, subject: msg.fill(cfg.emailSubject || 'Tu pedido #{number} está esperando el pago', vars), html: ppEmail(store, row, cfg, vars) },
+    whatsapp: { to: msg.normalizePhone(row.phone, cfg.defaultCountry || '54'), template: tpl.name, params: (tpl.params || []).map((p) => msg.fill(p, vars)), text: waText(tpl, vars) }
+  };
 }
 
 /* Atribución: un pedido nuevo que coincide con un carrito al que le escribimos */
@@ -402,6 +571,7 @@ async function tick() {
     const { rows: stores } = await query('SELECT * FROM stores WHERE access_token IS NOT NULL AND uninstalled_at IS NULL');
     for (const s of stores) {
       try { await syncAbandoned(s); } catch (e) { console.warn('abandoned', s.id, e.message); }
+      try { await syncPendingOrders(s); } catch (e) { console.warn('pending-pay', s.id, e.message); }
       try { await restockSweep(s); } catch (e) { console.warn('restock', s.id, e.message); }
     }
     // Limpieza: eventos de más de 13 meses
@@ -415,4 +585,4 @@ function start() {
   setInterval(tick, minutes * 60000);
 }
 
-module.exports = { start, tick, syncAbandoned, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };
+module.exports = { start, tick, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };

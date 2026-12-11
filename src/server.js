@@ -455,6 +455,11 @@ admin.put('/stores/:id/config', asyncH(async (req, res) => {
   if (cfg.abandoned && cfg.abandoned.enabled) {
     cfg.abandoned.enabledAt = prev.enabled && prev.enabledAt ? prev.enabledAt : new Date().toISOString();
   }
+  // Igual para los recordatorios de pago pendiente: solo pedidos hechos después de activarlos
+  const prevPP = prev.pendingPay || {};
+  if (cfg.abandoned && cfg.abandoned.pendingPay && cfg.abandoned.pendingPay.enabled) {
+    cfg.abandoned.pendingPay.enabledAt = prevPP.enabled && prevPP.enabledAt ? prevPP.enabledAt : new Date().toISOString();
+  }
   // Para cobrar la promo por cantidad hace falta la promoción conectada en Tiendanube
   if (cfg.bundle && cfg.bundle.enabled && cfg.bundle.applyDiscount && !s.bundle_promotion_id) {
     try { await bundles.connect(s, baseUrl(req)); }
@@ -584,6 +589,27 @@ admin.get('/stores/:id/carts', asyncH(async (req, res) => {
   res.json(rows);
 }));
 
+// Pedidos pendientes de pago
+admin.get('/stores/:id/pending-orders', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const { rows } = await query(`SELECT id::text AS id, number, email, phone, name, total, products, gateway, tn_created_at, status, sent_at, sent_via, reminders, error, paid_at
+                                FROM pending_orders WHERE store_id=$1 ORDER BY tn_created_at DESC NULLS LAST LIMIT 300`, [s.id]);
+  res.json(rows);
+}));
+admin.post('/stores/:id/pending-orders/preview', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  const id = /^\d{1,20}$/.test(String(b.orderId || '')) ? String(b.orderId) : null;
+  res.json(await jobs.previewPending(s, id, b.config && typeof b.config === 'object' ? b.config : null));
+}));
+admin.post('/stores/:id/pending-orders/:orderId/remind', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!/^\d{1,20}$/.test(req.params.orderId)) return res.status(400).json({ error: 'Pedido inválido' });
+  const only = ['whatsapp', 'email'].indexOf(req.body && req.body.channel) > -1 ? req.body.channel : null;
+  try { res.json(await jobs.remindPendingNow(s, req.params.orderId, only)); }
+  catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+}));
+
 admin.post('/stores/:id/carts/preview', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const b = req.body || {};
@@ -647,6 +673,7 @@ admin.post('/stores/:id/run-jobs', asyncH(async (req, res) => {
   if (!s.access_token) return res.status(400).json({ error: 'La tienda no está conectada con la app de Tiendanube' });
   const out = {};
   try { out.abandoned = await jobs.syncAbandoned(s); } catch (e) { out.abandonedError = e.message; }
+  try { out.pendingPay = await jobs.syncPendingOrders(s); } catch (e) { out.pendingPayError = e.message; }
   try { out.restockNotified = await jobs.restockSweep(s); } catch (e) { out.restockError = e.message; }
   res.json(out);
 }));
