@@ -291,10 +291,12 @@ async function alreadyBought(store, cart) {
   if (!cart.email) return false;
   try {
     const since = new Date(cart.tn_created_at).toISOString();
-    const orders = await tn.get(store, `/orders?created_at_min=${encodeURIComponent(since)}&per_page=50&fields=id,contact_email,customer`);
+    const orders = await tn.get(store, `/orders?created_at_min=${encodeURIComponent(since)}&q=${encodeURIComponent(cart.email)}&per_page=50&fields=id,contact_email,customer,payment_status,status`);
+    // Solo cuenta como "ya compró" si el pedido está pagado: un pedido pendiente de pago igual recibe el recordatorio
     return Array.isArray(orders) && orders.some((o) => {
       const em = (o.contact_email || (o.customer && o.customer.email) || '').toLowerCase();
-      return em && em === cart.email.toLowerCase();
+      const paid = ['paid', 'authorized'].indexOf(String(o.payment_status || '').toLowerCase()) > -1 && o.status !== 'cancelled';
+      return em && em === cart.email.toLowerCase() && paid;
     });
   } catch { return false; }
 }
