@@ -1015,13 +1015,14 @@ tr.picked td{background:rgba(59,130,246,.06)}
         var tg = tags[r.status] || ['', r.status];
         return '<tr><td>#' + esc(r.number || r.id) + '</td><td>' + dt(r.tn_created_at) + '</td><td>' + esc(r.name || '—') + '<br><small class="muted">' + esc(r.email || '') + (r.phone ? ' · ' + esc(r.phone) : '') + '</small></td><td>' + money(r.total) + '</td><td>' + esc(r.gateway || '—') +
           '</td><td><span class="tag ' + tg[0] + '">' + tg[1] + '</span>' + (r.sent_via ? '<br><small class="muted">' + esc(r.sent_via) + '</small>' : '') + (r.error ? '<br><small class="muted">' + esc(r.error) + '</small>' : '') +
-          '</td><td style="white-space:nowrap"><button type="button" class="btn ghost small" data-ppv="' + r.id + '">👁</button> ' + (r.status === 'paid' ? '' : '<button type="button" class="btn ghost small" data-pps="' + r.id + '">Enviar</button>') + '</td></tr>';
+          '</td><td style="white-space:nowrap"><button type="button" class="btn ghost small" data-ppv="' + r.id + '">👁</button> ' + (r.status === 'paid' ? '' : '<button type="button" class="btn ghost small" data-pps="' + r.id + '" data-ch="whatsapp" title="Enviar por WhatsApp">💬</button> <button type="button" class="btn ghost small" data-pps="' + r.id + '" data-ch="email" title="Enviar por email">✉️</button> <button type="button" class="btn ghost small" data-pps="' + r.id + '" data-ch="" title="Enviar por los dos">Enviar</button>') + '</td></tr>';
       }).join('') + '</tbody></table>';
       list.querySelectorAll('[data-ppv]').forEach(function (b) { b.onclick = function () { showPPPreview(b.getAttribute('data-ppv')); }; });
       list.querySelectorAll('[data-pps]').forEach(function (b) { b.onclick = function () {
-        if (!confirm('¿Mandar el recordatorio de pago a este cliente ahora?')) return;
+        var chn = b.getAttribute('data-ch') || '';
+        if (!confirm('¿Mandar el recordatorio de pago a este cliente ahora' + (chn === 'whatsapp' ? ' por WhatsApp' : chn === 'email' ? ' por email' : ' por WhatsApp y email') + '?')) return;
         b.disabled = true;
-        api('/stores/' + state.store.id + '/pending-orders/' + b.getAttribute('data-pps') + '/remind', { method: 'POST', body: {} }).then(function (r) { toast('Enviado por ' + r.via.join(' y ') + (r.error ? ' (' + r.error + ')' : '')); views.carts(); }, function (e) { toast(e.message); b.disabled = false; });
+        api('/stores/' + state.store.id + '/pending-orders/' + b.getAttribute('data-pps') + '/remind', { method: 'POST', body: chn ? { channel: chn } : {} }).then(function (r) { toast('Enviado por ' + r.via.join(' y ') + (r.error ? ' (' + r.error + ')' : '')); views.carts(); }, function (e) { toast(e.message); b.disabled = false; });
       }; });
     }, function (e) { list.innerHTML = '<div class="pv-warn">' + esc(e.message) + '</div>'; });
     return card;

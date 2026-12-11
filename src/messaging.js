@@ -116,6 +116,26 @@ async function wabaId() {
   } catch (e) { tried.push('negocios: ' + e.message); }
   throw new Error('No encontré la cuenta de WhatsApp Business (' + tried.join(' · ') + '). Cargá WA_WABA_ID en Railway.');
 }
+// Registra una plantilla nueva en Meta (queda en revisión hasta que la aprueben)
+async function createTemplate(def, waba) {
+  if (!whatsappConfigured()) throw new Error('WhatsApp no configurado');
+  const id = waba || await wabaId();
+  const res = await fetch(`https://graph.facebook.com/${WA_VERSION}/${id}/message_templates`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.WA_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(def)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data.error && (data.error.error_user_msg || data.error.message)) || `HTTP ${res.status}`);
+  tplCache.clear();
+  return data;
+}
+async function templateStatus(name, waba) {
+  const id = waba || await wabaId();
+  const d = await graphGet(`${id}/message_templates?name=${encodeURIComponent(name)}&fields=name,language,status,rejected_reason&limit=20`);
+  return d.data || [];
+}
+
 async function getTemplate(name, language) {
   if (!whatsappConfigured()) throw new Error('WhatsApp no configurado');
   const key = `${name}|${language}`;
@@ -168,4 +188,4 @@ async function sendEmail(storeId, to, subject, html, kind) {
   }
 }
 
-module.exports = { getTemplate, logToBot, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };
+module.exports = { createTemplate, templateStatus, getTemplate, logToBot, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };

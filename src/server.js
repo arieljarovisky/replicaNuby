@@ -589,6 +589,27 @@ admin.get('/stores/:id/carts', asyncH(async (req, res) => {
   res.json(rows);
 }));
 
+// Plantillas de WhatsApp: registrar y consultar estado
+admin.post('/wa/templates', asyncH(async (req, res) => {
+  const b = req.body || {};
+  const name = String(b.name || '').toLowerCase();
+  if (!/^[a-z0-9_]{1,512}$/.test(name)) return res.status(400).json({ error: 'Nombre inválido (minúsculas, números y _)' });
+  const body = String(b.body || '');
+  if (!body) return res.status(400).json({ error: 'Falta el texto' });
+  const nVars = (body.match(/\{\{\d+\}\}/g) || []).length;
+  const example = Array.isArray(b.example) ? b.example.map(String) : [];
+  if (example.length !== nVars) return res.status(400).json({ error: `El texto tiene ${nVars} variables y mandaste ${example.length} ejemplos` });
+  const def = { name, language: b.language || 'es_AR', category: b.category || 'UTILITY',
+    components: [{ type: 'BODY', text: body, ...(nVars ? { example: { body_text: [example] } } : {}) }] };
+  if (b.footer) def.components.push({ type: 'FOOTER', text: String(b.footer).slice(0, 60) });
+  const waba = /^\d{5,25}$/.test(String(b.wabaId || '')) ? String(b.wabaId) : undefined;
+  try { res.json(await msg.createTemplate(def, waba)); } catch (e) { res.status(400).json({ error: e.message }); }
+}));
+admin.get('/wa/templates/:name', asyncH(async (req, res) => {
+  const waba = /^\d{5,25}$/.test(String(req.query.waba || '')) ? String(req.query.waba) : undefined;
+  try { res.json(await msg.templateStatus(req.params.name, waba)); } catch (e) { res.status(400).json({ error: e.message }); }
+}));
+
 // Pedidos pendientes de pago
 admin.get('/stores/:id/pending-orders', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
