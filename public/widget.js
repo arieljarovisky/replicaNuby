@@ -447,7 +447,10 @@
       '.tw-bd-name{font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px;color:#1f1f1f}',
       '.tw-bd-pct{background:var(--bd-badge);color:var(--bd-badge-c);font-size:10px;font-weight:700;border-radius:4px;padding:2px 6px;line-height:1.4}',
       '.tw-bd-sub{font-size:12px;font-weight:600;opacity:.7;margin-top:2px}',
-      '.tw-fit-link{display:block;margin-top:6px;font-weight:600}',
+      '.tw-size-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:12px 0 14px}',
+      '.tw-size-tools .tw-link{margin:0!important}',
+      '.tw-fit-link{display:inline-flex;align-items:center;gap:6px;margin:0;padding:7px 14px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;line-height:1.2;cursor:pointer}',
+      '.tw-fit-link:hover{background:rgba(0,0,0,.05)}',
       '.tw-flash{animation:twFlash 1.6s ease}@keyframes twFlash{0%,100%{box-shadow:0 0 0 0 rgba(41,171,226,0)}30%{box-shadow:0 0 0 4px rgba(41,171,226,.55)}}',
       '.tw-xchg{margin:10px 0 0;font-size:13px;text-align:center;opacity:.8}',
       '.tw-fit h3{margin:0 0 4px}.tw-fit-sub{margin:0 0 14px;font-size:14px;opacity:.75}',
@@ -1124,7 +1127,10 @@
     var chart = key && (cfg.charts || {})[key];
     if (!chart) return;
     var anchor = mainForm(); if (!anchor) return;
-    insertBefore(el('button', { 'class': 'tw-link tw-root', type: 'button', text: cfg.linkText, onclick: function () {
+    // Fila de herramientas de talle: "Ver tabla de talles" y "¿Qué talle soy?" con su espacio
+    var tools = el('div', { 'class': 'tw-size-tools tw-root' });
+    insertBefore(tools, anchor);
+    tools.appendChild(el('button', { 'class': 'tw-link', type: 'button', text: cfg.linkText, onclick: function () {
       var html = '<h3>' + esc(chart.title || 'Tabla de talles') + '</h3>';
       if (safeUrl(chart.image)) html += '<img class="tw-full" src="' + esc(chart.image) + '" alt="Tabla de talles">';
       if (chart.columns && chart.columns.length && chart.rows && chart.rows.length) {
@@ -1134,12 +1140,12 @@
       if (chart.note) html += '<p style="margin-top:12px">' + nl2br(chart.note) + '</p>';
       openModal(el('div', { html: html }), { cls: 'wide' });
       emit('size_chart_open', { chart: key });
-    } }), anchor);
+    } }));
 
     // "¿Qué talle soy?": calcula el talle con las medidas de la tabla y lo elige en el producto
     var fit = chart.fit;
     if (cfg.fitFinder !== false && fit && fit.measures && fit.measures.length && fit.sizes && fit.sizes.length) {
-      insertBefore(el('button', { 'class': 'tw-link tw-fit-link tw-root', type: 'button', text: cfg.fitText || '📏 ¿Qué talle soy? Calculalo con tus medidas', onclick: function () { openFit(fit, key); } }), anchor);
+      tools.appendChild(el('button', { 'class': 'tw-fit-link', type: 'button', text: cfg.fitText || '📏 ¿Qué talle soy? Calculalo con tus medidas', onclick: function () { openFit(fit, key); } }));
     }
     // Aviso de cambio de talle gratis debajo del botón de compra
     var btn = mainAddToCart();
