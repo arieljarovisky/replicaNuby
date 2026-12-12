@@ -611,6 +611,7 @@ async function tick() {
       try { await syncPendingOrders(s); } catch (e) { console.warn('pending-pay', s.id, e.message); }
       try { await checkRecoveries(s); } catch (e) { console.warn('recovery', s.id, e.message); }
       try { await restockSweep(s); } catch (e) { console.warn('restock', s.id, e.message); }
+      try { await require('./reviewRequests').sync(s); } catch (e) { console.warn('review-requests', s.id, e.message); }
     }
     // Limpieza: eventos de más de 13 meses
     await query("DELETE FROM events WHERE created_at < now() - interval '13 months'");

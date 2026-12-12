@@ -272,7 +272,8 @@ tr.picked td{background:rgba(59,130,246,.06)}
       ] },
     { key: 'reviews', icon: '⭐', title: 'Reseñas', group: 'Página de producto', page: 'product',
       desc: 'Estrellas y opiniones en la página de producto y en los listados. Se moderan en la sección Reseñas.',
-      sections: [{ t: 'Reseñas', fields: [{ k: 'title', l: 'Título de la sección', t: 'text', full: 1 }, { k: 'underTitle', l: 'Estrellas debajo del nombre del producto', t: 'bool' }, { k: 'onCards', l: 'Estrellas en los listados', t: 'bool' }, { k: 'perPage', l: 'Opiniones por página', t: 'number' }] }] },
+      sections: [{ t: 'Reseñas', fields: [{ k: 'title', l: 'Título de la sección', t: 'text', full: 1 }, { k: 'underTitle', l: 'Estrellas debajo del nombre del producto', t: 'bool' }, { k: 'onCards', l: 'Estrellas en los listados', t: 'bool' }, { k: 'perPage', l: 'Opiniones por página', t: 'number' }] },
+        { t: 'Que los clientes escriban', d: 'Botón en la página de producto. Lo que escriben queda pendiente en la sección Reseñas hasta que lo apruebes.', fields: [{ k: 'allowWrite', l: 'Mostrar "Escribir una opinión"', t: 'bool' }, { k: 'writeText', l: 'Texto del botón', t: 'text' }, { k: 'emptyText', l: 'Texto cuando no hay opiniones', t: 'text', full: 1 }, { k: 'thanksText', l: 'Mensaje al enviar', t: 'text', full: 1 }] }] },
     { key: 'stickyCart', icon: '📌', title: 'Barra de acción', group: 'Página de producto', page: 'product',
       desc: 'Barra fija abajo con foto, precio y "Agregar al carrito" mientras el cliente baja.',
       sections: [{ t: 'Barra', fields: [{ k: 'buttonText', l: 'Texto del botón', t: 'text', full: 1 }, { k: 'showOnMobile', l: 'En celular', t: 'bool' }, { k: 'showOnDesktop', l: 'En computadora', t: 'bool' }] }] },
@@ -825,6 +826,76 @@ tr.picked td{background:rgba(59,130,246,.06)}
     load();
   };
 
+  var REVIEWREQ = [
+    { k: 'enabled', l: 'Pedir reseñas automáticamente después de cada compra pagada', t: 'bool', full: 1 },
+    { k: 'delayDays', l: 'Enviar a los (días después del pago)', t: 'number', def: 7, help: 'Dale tiempo a que le llegue el pedido' },
+    { k: 'autoPublish', l: 'Las reseñas que llegan por este pedido', t: 'select', def: 'none', o: [['none', 'Quedan pendientes hasta que las apruebe'], ['verified4', 'Se publican solas si son de 4 o 5 estrellas'], ['verified', 'Se publican solas siempre']] },
+    { k: 'email', l: 'Por email', t: 'bool', def: true },
+    { k: 'whatsapp', l: 'Por WhatsApp', t: 'bool', def: true },
+    { k: 'photoCoupon.enabled', l: 'Cupón de regalo a quien suba una foto', t: 'bool', def: true, full: 1 },
+    { k: 'photoCoupon.pct', l: '% de descuento', t: 'number', def: 10, when: ['photoCoupon.enabled', true] },
+    { k: 'photoCoupon.days', l: 'Vence a los (días)', t: 'number', def: 30, when: ['photoCoupon.enabled', true] },
+    { k: 'subject', l: 'Asunto del email', t: 'text', full: 1, def: '{name}, ¿qué te pareció tu compra?', when: ['email', true] },
+    { k: 'title', l: 'Título del email', t: 'text', def: '¿Qué te pareció tu compra?', when: ['email', true] },
+    { k: 'button', l: 'Botón del email', t: 'text', def: 'Dejar mi opinión', when: ['email', true] },
+    { k: 'text', l: 'Texto del email', t: 'textarea', full: 1, def: 'Hola {name}, gracias por comprar en {store}. Nos ayudaría mucho que nos cuentes qué te pareció. Te lleva un minuto.', help: 'Variables: {name} {store} {order}', when: ['email', true] },
+    { k: 'template.name', l: 'Plantilla de WhatsApp', t: 'text', def: 'pedido_resena', help: 'Nombre de la plantilla aprobada en Meta', when: ['whatsapp', true] }
+  ];
+  function reviewRequestCard() {
+    var cfg = state.draft.reviewRequest = state.draft.reviewRequest || {};
+    REVIEWREQ.forEach(function (f) { if (getPath(cfg, f.k) === undefined && f.def !== undefined) setPath(cfg, f.k, clone(f.def)); });
+    var card = h('div', { 'class': 'card' });
+    function draw() {
+      card.innerHTML = '';
+      card.appendChild(h('h2', { text: 'Pedir reseñas después de la compra' }));
+      card.appendChild(h('p', { 'class': 'muted', text: 'Unos días después de cada pedido pagado, el cliente recibe un email y un WhatsApp con un link para calificar lo que compró. Esas reseñas salen como "Compra verificada".' }));
+      var info = h('div', { 'class': 'kpis', style: 'margin:12px 0' });
+      card.appendChild(info);
+      api('/stores/' + state.store.id + '/review-requests').then(function (r) {
+        var st = r.stats;
+        info.innerHTML = '<div class="kpi"><span>Programados</span><b>' + n(st.pending) + '</b>' + (st.nextAt ? '<small>próximo: ' + dt(st.nextAt) + '</small>' : '') + '</div><div class="kpi"><span>Enviados</span><b>' + n(st.sent + st.reviewed) + '</b></div><div class="kpi"><span>Respondieron</span><b>' + n(st.reviewed) + '</b>' + (st.sent + st.reviewed ? '<small>' + Math.round(st.reviewed / (st.sent + st.reviewed) * 100) + '%</small>' : '') + '</div>' + (st.failed ? '<div class="kpi"><span>Con error</span><b>' + n(st.failed) + '</b></div>' : '') +
+          (!r.email ? '<div class="kpi"><span>Email</span><b style="font-size:15px">Sin configurar</b></div>' : '') + (!r.whatsapp ? '<div class="kpi"><span>WhatsApp</span><b style="font-size:15px">Sin configurar</b></div>' : '');
+        var bad = r.items.filter(function (x) { return x.status === 'failed'; });
+        if (bad.length) info.appendChild(h('div', { 'class': 'muted', style: 'flex-basis:100%;font-size:12px', text: 'Último error: ' + (bad[0].error || '') }));
+      });
+      var fs = h('div', { 'class': 'fields' });
+      REVIEWREQ.forEach(function (f) { if (visible(f, cfg)) fs.appendChild(fieldEl(f, cfg, function () { setDirty(true); }, draw)); });
+      card.appendChild(fs);
+      card.appendChild(h('p', { 'class': 'muted', style: 'margin-top:12px', text: 'Al activarlo se incluyen los pedidos pagados de los últimos días (los que ya "tocaban"); nunca más viejos. Cada cliente recibe como máximo un pedido de reseña por mes. El cupón por foto es único, de un solo uso, y sale una vez por pedido.' + (cfg.enabledAt ? ' Activado el ' + dt(cfg.enabledAt) + '.' : '') }));
+      var testIn = h('input', { placeholder: 'Tu email o WhatsApp para probar', style: 'max-width:260px' });
+      var waBox = h('div', { 'class': 'muted', style: 'font-size:13px;margin-top:10px' });
+      card.appendChild(h('div', { 'class': 'row', style: 'margin-top:12px' }, [
+        h('button', { 'class': 'btn', type: 'button', text: '👁 Vista previa', onclick: previewRR }),
+        h('span', { 'class': 'sp' }), testIn,
+        h('button', { 'class': 'btn ghost', type: 'button', text: 'Enviar prueba', onclick: function (ev) { ev.target.disabled = true; api('/stores/' + state.store.id + '/review-requests/test', { method: 'POST', body: { to: testIn.value, config: cfg } }).then(function (r) { ev.target.disabled = false; toast('Enviado por ' + r.via.join(' y ') + ' a ' + r.to); }, function (e) { ev.target.disabled = false; toast(e.message); }); } })]));
+      if (cfg.whatsapp) {
+        card.appendChild(waBox);
+        api('/stores/' + state.store.id + '/review-requests/template').then(function (list) {
+          var t = list[0];
+          if (t) { waBox.innerHTML = 'Plantilla de WhatsApp <b>' + esc(t.name) + '</b>: ' + ({ APPROVED: '<span class="tag ok">Aprobada</span>', PENDING: '<span class="tag warn">En revisión de Meta</span>', REJECTED: '<span class="tag bad">Rechazada</span>' }[t.status] || esc(t.status)) + (t.rejected_reason && t.rejected_reason !== 'NONE' ? ' (' + esc(t.rejected_reason) + ')' : ''); return; }
+          waBox.innerHTML = 'La plantilla <b>' + esc(getPath(cfg, 'template.name')) + '</b> no existe en Meta todavía. ';
+          waBox.appendChild(h('button', { 'class': 'btn small', type: 'button', text: 'Crear plantilla en Meta', onclick: function (ev) { ev.target.disabled = true; api('/stores/' + state.store.id + '/review-requests/template', { method: 'POST', body: { name: getPath(cfg, 'template.name') } }).then(function () { toast('Plantilla enviada a revisión'); draw(); }, function (e) { ev.target.disabled = false; toast(e.message); }); } }));
+        }, function (e) { waBox.textContent = 'No pude consultar la plantilla en Meta: ' + e.message; });
+      }
+    }
+    function previewRR() {
+      var ov = h('div', { 'class': 'pv-ov' });
+      var box = h('div', { 'class': 'pv-box', html: '<div class="pv-head"><b>Vista previa del pedido de reseña</b><button type="button" class="pv-x" aria-label="Cerrar">×</button></div><div class="pv-body"><div class="empty">Armando el mensaje…</div></div>' });
+      ov.appendChild(box); document.body.appendChild(ov);
+      var close = function () { ov.remove(); };
+      ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+      box.querySelector('.pv-x').onclick = close;
+      api('/stores/' + state.store.id + '/review-requests/preview', { method: 'POST', body: { config: cfg } }).then(function (p) {
+        var body = box.querySelector('.pv-body');
+        body.innerHTML = '<div class="pv-cols"><div><div class="pv-label">✉️ Email</div><div class="pv-subj">Asunto: <b>' + esc(p.subject) + '</b></div><iframe class="pv-mail" sandbox title="Email"></iframe></div>' +
+          '<div><div class="pv-label">💬 WhatsApp (plantilla ' + esc(p.template) + ')</div><div class="pv-chat"><div class="pv-bubble">' + esc(p.whatsapp).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>') + '<div class="pv-time">ahora</div></div></div></div></div>';
+        body.querySelector('.pv-mail').srcdoc = p.html;
+      }, function (e) { box.querySelector('.pv-body').innerHTML = '<div class="pv-warn">' + esc(e.message) + '</div>'; });
+    }
+    draw();
+    return card;
+  }
+
   views.reviews = function () {
     if (!state.store) return noStore();
     var filter = sessionStorage.getItem('nb_rvf') || '';
@@ -836,7 +907,7 @@ tr.picked td{background:rgba(59,130,246,.06)}
     var search = h('input', { placeholder: 'Buscar por cliente, texto o producto', style: 'max-width:320px', onkeydown: function (e) { if (e.key === 'Enter') load(); } });
     var list = h('div', { 'class': 'card tbl', html: '<div class="empty">Cargando…</div>' });
     var assignBox = h('div');
-    view.appendChild(stats); view.appendChild(assignBox); view.appendChild(tabs); view.appendChild(list);
+    view.appendChild(stats); view.appendChild(reviewRequestCard()); view.appendChild(assignBox); view.appendChild(tabs); view.appendChild(list);
     function loadAssign() {
       api('/stores/' + state.store.id + '/reviews/unassigned').then(function (groups) {
         assignBox.innerHTML = '';
@@ -882,8 +953,10 @@ tr.picked td{background:rgba(59,130,246,.06)}
         r.items.forEach(function (rv) {
           var tag = { published: ['ok', 'Publicada'], pending: ['warn', 'Pendiente'], rejected: ['bad', 'Rechazada'] }[rv.status] || ['', rv.status];
           var row = h('div', { style: 'padding:14px 4px;border-bottom:1px solid var(--line)' });
-          row.innerHTML = '<div class="row"><b>' + esc(rv.author) + '</b>' + stars(rv.rating) + (rv.verified ? '<span class="tag ok">Verificada</span>' : '') + '<span class="tag ' + tag[0] + '">' + tag[1] + '</span><span class="sp"></span><span class="muted">' + dt(rv.created_at) + ' · ' + esc(rv.source) + '</span></div>' +
+          row.innerHTML = '<div class="row"><b>' + esc(rv.author) + '</b>' + stars(rv.rating) + (rv.verified ? '<span class="tag ok">Verificada</span>' : '') + '<span class="tag ' + tag[0] + '">' + tag[1] + '</span><span class="sp"></span><span class="muted">' + dt(rv.created_at) + ' · ' + esc({ web: 'Formulario de la tienda', email: 'Pedido post-compra', nuby: 'Nuby', csv: 'CSV', test: 'Prueba' }[rv.source] || rv.source) + '</span></div>' +
             '<div style="margin:6px 0;white-space:pre-line">' + esc(rv.body || '') + '</div><div class="muted" style="font-size:13px">' + (rv.product_id ? '🛍 ' : '<span class="tag warn">Sin producto</span> ') + esc(rv.product_name || '') + (rv.variant ? ' (' + esc(rv.variant) + ')' : '') + '</div>' +
+            ((rv.images || []).length ? '<div class="row" style="margin-top:8px;gap:6px">' + rv.images.map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" style="width:64px;height:64px;object-fit:cover;border-radius:8px;display:block" alt=""></a>'; }).join('') + '</div>' : '') +
+            (rv.email ? '<div class="muted" style="font-size:12px;margin-top:4px">' + esc(rv.email) + '</div>' : '') +
             (rv.reply ? '<div style="margin-top:6px;padding:8px 10px;background:var(--soft);border-radius:8px;font-size:13px"><b>Tu respuesta:</b> ' + esc(rv.reply) + '</div>' : '');
           var btns = h('div', { 'class': 'row', style: 'margin-top:8px' });
           if (rv.status !== 'published') btns.appendChild(h('button', { 'class': 'btn small', type: 'button', text: 'Publicar', onclick: function () { act(rv.id, { status: 'published' }); } }));

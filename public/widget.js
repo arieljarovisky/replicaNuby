@@ -96,7 +96,8 @@
 
     wishlist: { enabled: false, onCards: true, onProduct: true, buttonText: 'Agregar a favoritos', title: 'Mis favoritos', position: 'right' },
 
-    reviews: { enabled: false, title: 'Opiniones de clientes', underTitle: true, onCards: true, perPage: 6, emptyText: '' },
+    reviews: { enabled: false, title: 'Opiniones de clientes', underTitle: true, onCards: true, perPage: 6, allowWrite: true, writeText: 'Escribir una opinión',
+      emptyText: 'Todavía no hay opiniones de este producto. ¡Contanos qué te pareció!', thanksText: '¡Gracias! Vamos a publicar tu opinión cuando la revisemos.' },
 
     beforeAfter: { enabled: false, title: 'Antes y después', items: [] },   // {match, value, before, after}
     media: { enabled: false, title: 'Mirá cómo queda', items: [] },        // {match, value, urls}
@@ -565,7 +566,13 @@
       '.tw-stars{display:inline-flex;gap:1px;color:#f5b301;font-size:15px;letter-spacing:1px;line-height:1}.tw-stars .off{color:#d9d9d9}',
       '.tw-rv-mini{display:inline-flex;align-items:center;gap:6px;margin:4px 0 8px;font-size:13px;cursor:pointer;background:none;border:0;padding:0;font-family:inherit;color:inherit}',
       '.tw-rv-card{display:flex;align-items:center;gap:4px;font-size:12px;margin-top:4px}.tw-rv-card.tw-rv-none{visibility:hidden}.js-item-product .product-item-installments{min-height:14px}.js-item-product .product-item-colors-container{min-height:30px;box-sizing:border-box}.tw-rv-card .tw-stars{font-size:12px}',
-      '.tw-rv{margin:32px 0;padding-top:8px}.tw-rv h4{margin:0 0 16px;font-size:20px;font-family:inherit}',
+      '.tw-rv{margin:32px 0;padding-top:8px}.tw-rv h4{margin:0;font-size:20px;font-family:inherit}',
+      '.tw-rv-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}.tw-rv-write{padding:9px 16px;font-size:14px}.tw-rv-empty{opacity:.7;margin:0}',
+      '.tw-rvf h3{margin:0 0 4px;font-size:20px}.tw-rvf-prod{margin:0 0 10px;opacity:.65;font-size:14px}.tw-rvf textarea{resize:vertical;min-height:90px}',
+      '.tw-rvf{text-align:center}.tw-rvf .tw-in{text-align:left}.tw-rvf-stars{display:flex;gap:4px;justify-content:center}.tw-rvf-stars button{background:none;border:0;padding:0;font-size:34px;line-height:1;color:#d6d6da;cursor:pointer}.tw-rvf-stars button.on{color:#f5b301}',
+      '.tw-rvf-lbl{font-size:13px;min-height:18px;margin:2px 0 10px;opacity:.7}.tw-rvf-ph{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin:0 0 14px}',
+      '.tw-rvf-th{position:relative}.tw-rvf-th img{width:56px!important;height:56px!important;max-width:none!important;border-radius:8px;object-fit:cover;display:block}.tw-rvf-th button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#222;color:#fff;font-size:13px;line-height:20px;padding:0;cursor:pointer}',
+      '.tw-rvf-add{display:inline-flex;align-items:center;font-size:13px;border:1.5px dashed #c8c8cd;border-radius:8px;padding:9px 12px;cursor:pointer}.tw-rvf-done{text-align:center;font-size:44px;padding:20px 0}.tw-rvf-done p{font-size:16px;margin:10px 0 0}',
       '.tw-rv-sum{display:flex;gap:28px;flex-wrap:wrap;align-items:center;padding:18px;border:1px solid rgba(0,0,0,.08);border-radius:var(--tw-r);background:#fff;margin-bottom:16px}',
       '.tw-rv-avg{text-align:center}.tw-rv-avg b{display:block;font-size:40px;line-height:1}.tw-rv-avg small{opacity:.65}',
       '.tw-rv-bars{flex:1;min-width:200px}.tw-rv-bar{display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0}',
@@ -1654,8 +1661,12 @@
     function render(d, append) {
       if (!append) {
         wrap.innerHTML = '';
-        if (cfg.title) wrap.appendChild(el('h4', { text: cfg.title }));
+        var head = el('div', { 'class': 'tw-rv-top' });
+        if (cfg.title) head.appendChild(el('h4', { text: cfg.title }));
+        if (cfg.allowWrite) head.appendChild(el('button', { 'class': 'tw-btn ghost tw-rv-write', type: 'button', text: cfg.writeText || 'Escribir una opinión', onclick: writeReview }));
+        wrap.appendChild(head);
         var total = d.count || 0;
+        if (!total) { wrap.appendChild(el('p', { 'class': 'tw-rv-empty', text: cfg.emptyText || '' })); return; }
         var bars = [5, 4, 3, 2, 1].map(function (n) { var c = d.dist[n - 1] || 0; return '<div class="tw-rv-bar"><span>' + n + '★</span><i><span style="width:' + (total ? Math.round(c / total * 100) : 0) + '%"></span></i><span>' + c + '</span></div>'; }).join('');
         wrap.appendChild(el('div', { 'class': 'tw-rv-sum', html: '<div class="tw-rv-avg"><b>' + d.avg.toLocaleString('es-AR') + '</b>' + starsHTML(d.avg) + '<br><small>' + total + (total === 1 ? ' opinión' : ' opiniones') + '</small></div><div class="tw-rv-bars">' + bars + '</div>' }));
         wrap.appendChild(list);
@@ -1670,14 +1681,62 @@
       more.disabled = true; page++;
       getJSON('/api/reviews?p=' + productId() + '&page=' + page + '&per=' + cfg.perPage).then(function (d) { more.disabled = false; render(d, true); }).catch(function () { more.disabled = false; });
     };
+    function writeReview() {
+      var rating = 0, images = [];
+      var box = el('div', { 'class': 'tw-rvf' });
+      box.appendChild(el('h3', { text: cfg.writeText || 'Escribir una opinión' }));
+      box.appendChild(el('p', { 'class': 'tw-rvf-prod', text: productName() }));
+      var stars = el('div', { 'class': 'tw-rvf-stars', role: 'radiogroup', 'aria-label': 'Calificación' });
+      var labels = ['', 'No me gustó', 'Podría ser mejor', 'Está bien', 'Me gustó', '¡Me encantó!'];
+      var lbl = el('div', { 'class': 'tw-rvf-lbl' });
+      function paint() { $$('button', stars).forEach(function (b, i) { b.classList.toggle('on', i < rating); b.setAttribute('aria-checked', String(i + 1 === rating)); }); lbl.textContent = labels[rating] || ''; }
+      [1, 2, 3, 4, 5].forEach(function (n) { stars.appendChild(el('button', { type: 'button', role: 'radio', 'aria-label': n + ' estrellas', text: '★', onclick: function () { rating = n; paint(); } })); });
+      var nameIn = el('input', { 'class': 'tw-in', type: 'text', placeholder: 'Tu nombre', maxlength: '60', autocomplete: 'name' });
+      var emailIn = el('input', { 'class': 'tw-in', type: 'email', placeholder: 'Tu email (opcional, no se publica)', autocomplete: 'email' });
+      var bodyIn = el('textarea', { 'class': 'tw-in', rows: '4', maxlength: '2000', placeholder: '¿Qué te gustó? ¿Cómo te quedó el talle?' });
+      var trap = el('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', style: 'position:absolute;left:-9999px;opacity:0;height:0', 'aria-hidden': 'true' });
+      var photos = el('div', { 'class': 'tw-rvf-ph' });
+      var file = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple', style: 'display:none' });
+      var add = el('label', { 'class': 'tw-rvf-add' }, [document.createTextNode('📷 Agregar fotos'), file]);
+      function drawPh() {
+        photos.innerHTML = '';
+        images.forEach(function (d, ix) { photos.appendChild(el('div', { 'class': 'tw-rvf-th' }, [el('img', { src: d, alt: '' }), el('button', { type: 'button', 'aria-label': 'Quitar', text: '×', onclick: function () { images.splice(ix, 1); drawPh(); } })])); });
+        if (images.length < 3) photos.appendChild(add);
+      }
+      file.onchange = function () {
+        [].slice.call(file.files, 0, 3 - images.length).forEach(function (f) {
+          var r = new FileReader();
+          r.onload = function () { var im = new Image(); im.onload = function () { var sc = Math.min(1, 1200 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); if (images.length < 3) { images.push(c.toDataURL('image/jpeg', 0.82)); drawPh(); } }; im.src = r.result; };
+          r.readAsDataURL(f);
+        });
+        file.value = '';
+      };
+      drawPh();
+      var err = el('div', { 'class': 'tw-err' });
+      var send = el('button', { 'class': 'tw-btn', type: 'button', text: 'Enviar opinión', style: 'width:100%' });
+      [stars, lbl, nameIn, emailIn, bodyIn, trap, photos, send, err].forEach(function (n) { box.appendChild(n); });
+      var m = openModal(box, { cls: 'tw-rvf-modal' });
+      send.onclick = function () {
+        err.textContent = '';
+        if (!rating) { err.textContent = 'Elegí de 1 a 5 estrellas.'; return; }
+        if (nameIn.value.trim().length < 2) { err.textContent = 'Escribí tu nombre.'; nameIn.focus(); return; }
+        if (bodyIn.value.trim().length < 5) { err.textContent = 'Contanos un poco más en tu opinión.'; bodyIn.focus(); return; }
+        if (PREVIEW) { box.innerHTML = '<div class="tw-rvf-done">💛<p>' + esc(cfg.thanksText) + '</p></div>'; return; }
+        send.disabled = true; send.textContent = 'Enviando…';
+        postJSON('/api/reviews/submit', { product_id: productId(), product_name: productName(), rating: rating, name: nameIn.value, email: emailIn.value, body: bodyIn.value, images: images, website: trap.value })
+          .then(function () { emit('review_submit', { rating: rating }); box.innerHTML = '<div class="tw-rvf-done">💛<p>' + esc(cfg.thanksText) + '</p></div>'; })
+          .catch(function (e) { err.textContent = e.message; send.disabled = false; send.textContent = 'Enviar opinión'; });
+      };
+      return m;
+    }
     var load = PREVIEW ? Promise.resolve(demoReviews) : getJSON('/api/reviews?p=' + productId() + '&per=' + cfg.perPage);
     load.then(function (d) {
       data = d;
-      if (!d.count) return;
+      if (!d.count && !cfg.allowWrite) return;
       var anchor = sectionAnchor(); if (!anchor) return;
       insertAfter(wrap, $('.tw-media') || $('.tw-ba-wrap') || anchor.closest('.tw-tabs') || anchor);
       render(d);
-      if (cfg.underTitle) {
+      if (cfg.underTitle && d.count) {
         var h1 = $$(S.productName).filter(function (n) { return !n.closest(S.card); })[0];
         if (h1) insertAfter(el('button', { 'class': 'tw-rv-mini tw-root', type: 'button', html: starsHTML(d.avg) + '<span>' + d.avg.toLocaleString('es-AR') + ' (' + d.count + ' opiniones)</span>', onclick: function () { wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }), h1);
       }

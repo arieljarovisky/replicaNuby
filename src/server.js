@@ -9,6 +9,7 @@ const msg = require('./messaging');
 const sf = require('./storefront');
 const reviews = require('./reviews');
 const bundles = require('./bundles');
+const rr = require('./reviewRequests');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -129,6 +130,8 @@ app.post('/webhooks/:kind', express.raw({ type: '*/*', limit: '1mb' }), asyncH(a
           await query('DELETE FROM leads WHERE store_id=$1 AND lower(email)=lower($2)', [payload.store_id, c.email]);
           await query('DELETE FROM restock_requests WHERE store_id=$1 AND lower(email)=lower($2)', [payload.store_id, c.email]);
           await query('UPDATE abandoned_carts SET email=NULL, phone=NULL, name=NULL WHERE store_id=$1 AND lower(email)=lower($2)', [payload.store_id, c.email]);
+          await query('DELETE FROM review_requests WHERE store_id=$1 AND lower(email)=lower($2)', [payload.store_id, c.email]);
+          await query('UPDATE reviews SET email=NULL WHERE store_id=$1 AND lower(email)=lower($2)', [payload.store_id, c.email]);
         }
       }
       // customers-data-request: los datos se pueden exportar desde el panel (CSV)
@@ -137,8 +140,12 @@ app.post('/webhooks/:kind', express.raw({ type: '*/*', limit: '1mb' }), asyncH(a
 }));
 
 const smallJson = express.json({ limit: '200kb' });
-app.use((req, res, next) => (/\/reviews\/import$|\/media\/upload$/.test(req.path) ? next() : smallJson(req, res, next)));
-app.use(express.text({ type: 'text/plain', limit: '200kb' }));
+// Las reseñas con fotos traen imágenes en el cuerpo: usan su propio límite más grande
+const BIG_BODY = /\/reviews\/import$|\/media\/upload$|^\/api\/reviews\/submit$|^\/r\/[a-f0-9]{32}$/;
+app.use((req, res, next) => (BIG_BODY.test(req.path) ? next() : smallJson(req, res, next)));
+const smallText = express.text({ type: 'text/plain', limit: '200kb' });
+app.use((req, res, next) => (BIG_BODY.test(req.path) ? next() : smallText(req, res, next)));
+const photoBody = express.text({ type: () => true, limit: '8mb' });
 
 /* ------------------------------------------------------------------ */
 /* Promos por cantidad: Tiendanube nos manda el carrito en cada cambio   */
@@ -210,6 +217,7 @@ app.get('/w/:storeId.js', asyncH(async (req, res) => {
   if (process.env.NODE_ENV !== 'production' && Date.now() - widgetCache.t > 2000) widgetCache = { src: widgetSource(), t: Date.now() };
   const cfg = { ...(store.config || {}) };
   delete cfg.abandoned; // configuración solo del servidor
+  delete cfg.reviewRequest;
   if (cfg.popup) {
     const { forwardWebhook, ...pub } = cfg.popup;
     cfg.popup = pub;
@@ -366,6 +374,56 @@ app.get('/api/reviews/summary', rateLimit(120), asyncH(async (req, res) => {
   res.json(await reviews.summaries(store, String(req.query.ids || '').split(',')));
 }));
 
+// Fotos de reseñas: llegan como data URL (ya achicadas en el navegador)
+function imageSaver(storeId, req) {
+  return (d) => {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(d || ''));
+    if (!m) return null;
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length < 100 || buf.length > 2.5 * 1024 * 1024) return null;
+    const isJpg = buf[0] === 0xff && buf[1] === 0xd8, isPng = buf[0] === 0x89 && buf[1] === 0x50, isWebp = buf.slice(8, 12).toString() === 'WEBP';
+    const type = isJpg ? 'image/jpeg' : isPng ? 'image/png' : isWebp ? 'image/webp' : null;
+    if (!type) return null;
+    const name = mediaName(storeId, type);
+    fs.writeFileSync(path.join(MEDIA_DIR, name), buf);
+    return `${baseUrl(req)}/media/${name}`;
+  };
+}
+function parseBody(req) {
+  let b = req.body;
+  if (typeof b === 'string') { try { b = JSON.parse(b); } catch { return null; } }
+  return b && typeof b === 'object' ? b : null;
+}
+function sendErr(res, e) {
+  if (e.status === 400) return res.status(400).json({ error: e.message });
+  throw e;
+}
+
+// Formulario "Escribir una opinión" de la página de producto
+app.post('/api/reviews/submit', rateLimit(6), photoBody, asyncH(async (req, res) => {
+  const b = parseBody(req);
+  const store = b && await getStore(b.s);
+  if (!store) return res.status(404).json({ error: 'tienda' });
+  try { res.json(await rr.submitPublic(store, b, req.ip, imageSaver(store.id, req))); } catch (e) { sendErr(res, e); }
+}));
+
+// Link del email / WhatsApp de pedido de reseña
+app.get('/r/:token', rateLimit(60), asyncH(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const row = await rr.requestByToken(req.params.token);
+  const store = row && await getStore(row.store_id);
+  if (!row || !store) return res.status(404).send(rr.expiredHtml(store));
+  res.send(rr.pageHtml(store, row, await rr.existingFor(row), req.query));
+}));
+app.post('/r/:token', rateLimit(10), photoBody, asyncH(async (req, res) => {
+  const b = parseBody(req);
+  const row = await rr.requestByToken(req.params.token);
+  const store = row && await getStore(row.store_id, true);
+  if (!row || !store) return res.status(404).json({ error: 'Este link ya no está disponible' });
+  if (!b) return res.status(400).json({ error: 'datos' });
+  try { res.json(await rr.submitFromOrder(store, row, b, imageSaver(store.id, req))); } catch (e) { sendErr(res, e); }
+}));
+
 // Importación puntual desde otra app (p. ej. Nuby). Solo funciona mientras exista IMPORT_KEY en el servidor.
 app.post('/api/reviews/import', express.json({ limit: '5mb' }), asyncH(async (req, res) => {
   const key = process.env.IMPORT_KEY;
@@ -459,6 +517,11 @@ admin.put('/stores/:id/config', asyncH(async (req, res) => {
   const prevPP = prev.pendingPay || {};
   if (cfg.abandoned && cfg.abandoned.pendingPay && cfg.abandoned.pendingPay.enabled) {
     cfg.abandoned.pendingPay.enabledAt = prevPP.enabled && prevPP.enabledAt ? prevPP.enabledAt : new Date().toISOString();
+  }
+  // Pedidos de reseña: se guarda cuándo se activó (solo pedidos desde unos días antes)
+  const prevRR = (s.config || {}).reviewRequest || {};
+  if (cfg.reviewRequest && cfg.reviewRequest.enabled) {
+    cfg.reviewRequest.enabledAt = prevRR.enabled && prevRR.enabledAt ? prevRR.enabledAt : new Date().toISOString();
   }
   // Para cobrar la promo por cantidad hace falta la promoción conectada en Tiendanube
   if (cfg.bundle && cfg.bundle.enabled && cfg.bundle.applyDiscount && !s.bundle_promotion_id) {
@@ -772,7 +835,37 @@ admin.post('/stores/:id/run-jobs', asyncH(async (req, res) => {
   try { out.pendingPay = await jobs.syncPendingOrders(s); } catch (e) { out.pendingPayError = e.message; }
   try { out.recovery = await jobs.checkRecoveries(s, true); } catch (e) { out.recoveryError = e.message; }
   try { out.restockNotified = await jobs.restockSweep(s); } catch (e) { out.restockError = e.message; }
+  try { out.reviewRequests = await rr.sync(s); } catch (e) { out.reviewRequestsError = e.message; }
   res.json(out);
+}));
+
+// Pedidos de reseña
+admin.get('/stores/:id/review-requests', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const { rows } = await query(`SELECT order_number, email, phone, name, status, sent_via, send_after, sent_at, reviewed_at, coupon_code, error
+                                FROM review_requests WHERE store_id=$1 AND status <> 'test' ORDER BY coalesce(sent_at, send_after) DESC LIMIT 100`, [s.id]);
+  res.json({ stats: await rr.stats(s), items: rows, email: msg.emailConfigured(), whatsapp: msg.whatsappConfigured() });
+}));
+admin.post('/stores/:id/review-requests/preview', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  res.json(await rr.preview({ ...s, config: { ...(s.config || {}), reviewRequest: (req.body || {}).config || (s.config || {}).reviewRequest } }));
+}));
+admin.post('/stores/:id/review-requests/test', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  try { res.json(await rr.sendTest(s, (req.body || {}).to, (req.body || {}).config)); } catch (e) { res.status(400).json({ error: e.message }); }
+}));
+admin.post('/stores/:id/review-requests/template', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const cfg = rr.cfgOf(s);
+  const name = String((req.body && req.body.name) || cfg.template.name || 'pedido_resena').toLowerCase();
+  if (!/^[a-z0-9_]{1,100}$/.test(name)) return res.status(400).json({ error: 'Nombre inválido (minúsculas, números y _)' });
+  const def = { name, language: cfg.template.language || 'es_AR', category: 'MARKETING',
+    components: [{ type: 'BODY', text: rr.TEMPLATE_TEXT, example: { body_text: [['Lucía', s.name || 'Mi tienda', 'https://ejemplo.com/r/abc123', '10']] } }] };
+  try { res.json(await msg.createTemplate(def)); } catch (e) { res.status(400).json({ error: e.message }); }
+}));
+admin.get('/stores/:id/review-requests/template', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  try { res.json(await msg.templateStatus(rr.cfgOf(s).template.name)); } catch (e) { res.status(400).json({ error: e.message }); }
 }));
 
 admin.post('/stores/:id/test-whatsapp', asyncH(async (req, res) => {
@@ -817,7 +910,7 @@ admin.get('/stores/:id/reviews', asyncH(async (req, res) => {
   if (st) { params.push(st); where += ` AND status=$${params.length}`; }
   if (q) { params.push('%' + q + '%'); where += ` AND (author ILIKE $${params.length} OR body ILIKE $${params.length} OR product_name ILIKE $${params.length})`; }
   const [list, counts] = await Promise.all([
-    query(`SELECT id, product_id, product_name, variant, author, rating, body, images, verified, status, source, reply, created_at FROM reviews WHERE ${where} ORDER BY created_at DESC LIMIT 50 OFFSET ${(page - 1) * 50}`, params),
+    query(`SELECT id, product_id, product_name, variant, author, email, rating, body, images, verified, status, source, reply, created_at FROM reviews WHERE ${where} ORDER BY created_at DESC LIMIT 50 OFFSET ${(page - 1) * 50}`, params),
     query(`SELECT status, count(*)::int AS n, round(avg(rating)::numeric,2)::float AS avg, count(*) FILTER (WHERE product_id IS NULL)::int AS unmatched FROM reviews WHERE store_id=$1 GROUP BY status`, [s.id])
   ]);
   res.json({ items: list.rows, counts: counts.rows });
@@ -940,7 +1033,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Error interno', detail: process.env.NODE_ENV === 'production' ? undefined : err.message });
 });
 
-migrate().then(() => reviews.migrate()).then(() => {
+migrate().then(() => reviews.migrate()).then(() => rr.migrate()).then(() => {
   app.listen(PORT, () => console.log(`NubeBoost escuchando en :${PORT}`));
   if (process.env.DISABLE_JOBS !== '1') jobs.start();
 }).catch((e) => { console.error('Error de migración', e); process.exit(1); });
