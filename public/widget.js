@@ -446,6 +446,15 @@
       '.tw-bd-name{font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px;color:#1f1f1f}',
       '.tw-bd-pct{background:var(--bd-badge);color:var(--bd-badge-c);font-size:10px;font-weight:700;border-radius:4px;padding:2px 6px;line-height:1.4}',
       '.tw-bd-sub{font-size:12px;font-weight:600;opacity:.7;margin-top:2px}',
+      '.tw-fit-link{display:block;margin-top:6px;font-weight:600}',
+      '.tw-flash{animation:twFlash 1.6s ease}@keyframes twFlash{0%,100%{box-shadow:0 0 0 0 rgba(41,171,226,0)}30%{box-shadow:0 0 0 4px rgba(41,171,226,.55)}}',
+      '.tw-xchg{margin:10px 0 0;font-size:13px;text-align:center;opacity:.8}',
+      '.tw-fit h3{margin:0 0 4px}.tw-fit-sub{margin:0 0 14px;font-size:14px;opacity:.75}',
+      '.tw-fit-f{display:block;margin:0 0 12px;font-size:14px;font-weight:600}.tw-fit-f small{font-weight:400;opacity:.65}',
+      '.tw-fit-in{display:flex;align-items:center;gap:8px;margin-top:6px}.tw-fit-in input{flex:1;font-size:16px;padding:10px 12px;border:1px solid #ccc;border-radius:10px;min-width:0}.tw-fit-in em{font-style:normal;opacity:.6}',
+      '.tw-fit .tw-btn{width:100%;margin-top:6px}',
+      '.tw-fit-ok{display:flex;align-items:baseline;justify-content:center;gap:10px;margin:16px 0 8px}.tw-fit-ok b{font-size:34px}',
+      '.tw-fit-warn{background:#fff4e5;color:#8a4b00;border-radius:10px;padding:8px 10px;font-size:13px}.tw-fit-tip{font-size:13px;opacity:.75;text-align:center}',
       '.tw-bd-ship{display:inline-block;margin:4px 0 0 6px;padding:2px 8px;border-radius:999px;background:#e8f6ee;color:#137a3d;font-size:11px;font-weight:700}',
       '.tw-bd-tag{display:inline-block;margin-top:5px;background:rgba(223,132,58,.13);color:#df843a;font-size:10px;font-weight:700;border-radius:4px;padding:2px 6px;letter-spacing:.02em}',
       '.tw-bd-price{text-align:right;white-space:nowrap;line-height:1.35}',
@@ -1108,6 +1117,77 @@
       openModal(el('div', { html: html }), { cls: 'wide' });
       emit('size_chart_open', { chart: key });
     } }), anchor);
+
+    // "¿Qué talle soy?": calcula el talle con las medidas de la tabla y lo elige en el producto
+    var fit = chart.fit;
+    if (cfg.fitFinder !== false && fit && fit.measures && fit.measures.length && fit.sizes && fit.sizes.length) {
+      insertBefore(el('button', { 'class': 'tw-link tw-fit-link tw-root', type: 'button', text: cfg.fitText || '📏 ¿Qué talle soy? Calculalo con tus medidas', onclick: function () { openFit(fit, key); } }), anchor);
+    }
+    // Aviso de cambio de talle gratis debajo del botón de compra
+    var btn = mainAddToCart();
+    if (cfg.exchangeNote && btn && !$('.tw-xchg')) {
+      var holder = btn.closest('.js-product-buy-container, .product-buy-container, .form-row, .row') || btn.parentNode;
+      insertAfter(el('div', { 'class': 'tw-xchg tw-root', text: cfg.exchangeNote }), holder);
+    }
+  }
+
+  function normSize(x) { return String(x || '').toUpperCase().replace(/\s+/g, '').replace(/^TALLE/, ''); }
+  // Elige el talle en los selectores del producto (los de la promo por cantidad o los del tema)
+  function chooseSize(size) {
+    var alias = String(size.s).split('/').map(normSize).concat((size.aka || []).map(normSize)).concat([normSize(size.s)]);
+    var hit = function (t) { return alias.indexOf(normSize(t)) > -1; };
+    var done = false;
+    // Cualquier selector que tenga ese talle entre sus opciones (los colores nunca coinciden con P/M/G/GG…)
+    $$('.tw-bd select, form.js-product-form select').forEach(function (sel) {
+      var opt = [].slice.call(sel.options).filter(function (o) { return hit(o.value) || hit(o.textContent); })[0];
+      if (!opt) return;
+      if (sel.value !== opt.value) { sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      done = true;
+    });
+    if (!done) $$('form.js-product-form .js-variant-button, form.js-product-form [data-option]').some(function (b) {
+      if (hit(b.getAttribute('data-option')) || hit(b.textContent)) { b.click(); done = true; return true; }
+    });
+    return done;
+  }
+  function openFit(fit, key) {
+    var box = el('div', { 'class': 'tw-fit' });
+    box.innerHTML = '<h3>¿Qué talle soy?</h3><p class="tw-fit-sub">' + esc(fit.how || 'Medite con un centímetro, sin apretar.') + '</p>' +
+      fit.measures.map(function (m) { return '<label class="tw-fit-f"><span>' + esc(m.l) + (m.hint ? ' <small>' + esc(m.hint) + '</small>' : '') + '</span><span class="tw-fit-in"><input type="number" inputmode="decimal" min="1" step="0.5" data-k="' + esc(m.k) + '" placeholder="' + esc(m.ph || '') + '"><em>' + esc(m.unit || 'cm') + '</em></span></label>'; }).join('') +
+      '<button type="button" class="tw-btn tw-fit-go">Calcular mi talle</button><div class="tw-fit-res" aria-live="polite"></div>';
+    var res = $('.tw-fit-res', box);
+    $('.tw-fit-go', box).onclick = function () {
+      var vals = {}, any = false;
+      $$('input', box).forEach(function (i) { var v = parseFloat(String(i.value).replace(',', '.')); if (v > 0) { vals[i.getAttribute('data-k')] = v; any = true; } });
+      if (!any) { res.innerHTML = '<p class="tw-fit-warn">Completá al menos una medida.</p>'; return; }
+      // Para cada medida, el talle que le corresponde; si dan distintos, el mayor (así lo indican las tablas)
+      var idx = -1, outLow = false, outHigh = false;
+      Object.keys(vals).forEach(function (k) {
+        var v = vals[k], i = -1;
+        fit.sizes.forEach(function (sz, j) { var r = sz.r[k]; if (r && v >= r[0] - 0.5 && v <= r[1] + 0.5 && i < 0) i = j; });
+        if (i < 0) {
+          var first = fit.sizes[0].r[k], last = fit.sizes[fit.sizes.length - 1].r[k];
+          if (first && v < first[0]) { i = 0; outLow = true; }
+          else if (last && v > last[1]) { i = fit.sizes.length - 1; outHigh = true; }
+          else fit.sizes.forEach(function (sz, j) { var r = sz.r[k]; if (r && v > r[1]) i = j + 1; });
+        }
+        idx = Math.max(idx, Math.min(i, fit.sizes.length - 1));
+      });
+      var size = fit.sizes[idx];
+      emit('fit_finder', { chart: key, size: size.s });
+      res.innerHTML = '<div class="tw-fit-ok"><span>Tu talle es</span><b>' + esc(size.s) + '</b></div>' +
+        (outHigh ? '<p class="tw-fit-warn">Tus medidas superan la tabla: te recomendamos consultarnos por WhatsApp antes de comprar.</p>' : outLow ? '<p class="tw-fit-warn">Tus medidas están por debajo de la tabla: es el talle más chico que tenemos.</p>' : '') +
+        (fit.tip ? '<p class="tw-fit-tip">' + esc(fit.tip) + '</p>' : '') +
+        '<button type="button" class="tw-btn tw-fit-pick">Elegir talle ' + esc(size.s) + '</button>';
+      $('.tw-fit-pick', res).onclick = function () {
+        if (!chooseSize(size)) { res.insertAdjacentHTML('beforeend', '<p class="tw-fit-tip">Elegí el talle <b>' + esc(size.s) + '</b> en las opciones del producto.</p>'); return; }
+        m.close();
+        // Llevamos al cliente a las opciones, con el talle ya elegido
+        var target = $('.tw-bd') || $('form.js-product-form');
+        if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); target.classList.add('tw-flash'); setTimeout(function () { target.classList.remove('tw-flash'); }, 1600); }
+      };
+    };
+    var m = openModal(box);
+    emit('fit_open', { chart: key });
   }
 
   /* ================================================================== */
