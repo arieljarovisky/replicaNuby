@@ -600,6 +600,43 @@ async function salesSummary(store, from, to) {
   return v;
 }
 
+// Mejores clientes: suma de pedidos pagados por cliente (por mail) en todo el historial o en los últimos N meses
+const topCache = new Map();
+admin.get('/stores/:id/top-customers', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const months = Math.min(Math.max(Number(req.query.months) || 0, 0), 60);
+  const key = s.id + '|' + months;
+  const hit = topCache.get(key);
+  let orders = hit && hit.exp > Date.now() ? hit.v : null;
+  if (!orders) {
+    orders = [];
+    const min = months ? '&created_at_min=' + encodeURIComponent(new Date(Date.now() - months * 30.44 * 864e5).toISOString()) : '';
+    for (let page = 1; page <= 40; page++) {
+      let list;
+      try { list = await tn.get(s, `/orders?per_page=200&page=${page}${min}&fields=id,number,payment_status,status,total,created_at,contact_email,contact_name,contact_phone,customer`); }
+      catch (e) { if (e.status === 404) break; throw e; }
+      if (!Array.isArray(list) || !list.length) break;
+      orders.push(...list);
+      if (list.length < 200) break;
+    }
+    topCache.set(key, { v: orders, exp: Date.now() + 15 * 60000 });
+  }
+  const paid = (o) => ['paid', 'authorized'].indexOf(String(o.payment_status || '').toLowerCase()) > -1 && o.status !== 'cancelled';
+  const by = new Map();
+  for (const o of orders.filter(paid)) {
+    const c = o.customer || {};
+    const email = String(o.contact_email || c.email || '').trim().toLowerCase();
+    if (!email) continue;
+    const r = by.get(email) || { email, name: o.contact_name || c.name || '', phone: o.contact_phone || c.phone || '', customerId: c.id || null, orders: 0, total: 0, first: o.created_at, last: o.created_at };
+    r.orders++; r.total += Number(o.total) || 0;
+    if (o.created_at < r.first) r.first = o.created_at;
+    if (o.created_at > r.last) { r.last = o.created_at; r.name = o.contact_name || r.name; r.phone = o.contact_phone || r.phone; }
+    by.set(email, r);
+  }
+  const list = [...by.values()].sort((a, b) => b.total - a.total || b.orders - a.orders);
+  res.json({ months, ordersScanned: orders.length, customers: list.length, top: list.slice(0, Math.min(Number(req.query.limit) || 100, 500)) });
+}));
+
 admin.get('/stores/:id/stats', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const [from, to] = range(req);
