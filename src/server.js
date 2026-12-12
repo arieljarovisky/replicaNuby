@@ -141,7 +141,7 @@ app.post('/webhooks/:kind', express.raw({ type: '*/*', limit: '1mb' }), asyncH(a
 
 const smallJson = express.json({ limit: '200kb' });
 // Las reseñas con fotos traen imágenes en el cuerpo: usan su propio límite más grande
-const BIG_BODY = /\/reviews\/import$|\/media\/upload$|^\/api\/reviews\/submit$|^\/r\/[a-f0-9]{32}$/;
+const BIG_BODY = /\/reviews\/import$|\/media\/upload$|^\/api\/reviews\/submit$|^\/r\/[a-f0-9]{32}$|^\/api\/rr\/[a-f0-9]{32}$/;
 app.use((req, res, next) => (BIG_BODY.test(req.path) ? next() : smallJson(req, res, next)));
 const smallText = express.text({ type: 'text/plain', limit: '200kb' });
 app.use((req, res, next) => (BIG_BODY.test(req.path) ? next() : smallText(req, res, next)));
@@ -407,7 +407,23 @@ app.post('/api/reviews/submit', rateLimit(6), photoBody, asyncH(async (req, res)
   try { res.json(await rr.submitPublic(store, b, req.ip, imageSaver(store.id, req))); } catch (e) { sendErr(res, e); }
 }));
 
-// Link del email / WhatsApp de pedido de reseña
+// Formulario del pedido de reseña dentro de la tienda (lo abre el widget con ?opinar=TOKEN)
+app.get('/api/rr/:token', rateLimit(60), asyncH(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const row = await rr.requestByToken(req.params.token);
+  const store = row && await getStore(row.store_id);
+  if (!row || !store || String(store.id) !== String(req.query.store)) return res.status(404).json({ error: 'Este link ya no está disponible' });
+  res.json(rr.pageData(store, row, await rr.existingFor(row), req.query));
+}));
+app.post('/api/rr/:token', rateLimit(10), photoBody, asyncH(async (req, res) => {
+  const b = parseBody(req);
+  const row = await rr.requestByToken(req.params.token);
+  const store = row && await getStore(row.store_id, true);
+  if (!row || !store || !b || String(store.id) !== String(b.s)) return res.status(404).json({ error: 'Este link ya no está disponible' });
+  try { res.json(await rr.submitFromOrder(store, row, b, imageSaver(store.id, req))); } catch (e) { sendErr(res, e); }
+}));
+
+// Link del email / WhatsApp de pedido de reseña (versión anterior, en el dominio de la app)
 app.get('/r/:token', rateLimit(60), asyncH(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const row = await rr.requestByToken(req.params.token);

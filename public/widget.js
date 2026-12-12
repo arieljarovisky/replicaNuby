@@ -575,6 +575,12 @@
       '.tw-rvf{text-align:center}.tw-rvf .tw-in{text-align:left}.tw-rvf-stars{display:flex;gap:4px;justify-content:center}.tw-rvf-stars button{background:none;border:0;padding:0;font-size:34px;line-height:1;color:#d6d6da;cursor:pointer}.tw-rvf-stars button.on{color:#f5b301}',
       '.tw-rvf-lbl{font-size:13px;min-height:18px;margin:2px 0 10px;opacity:.7}.tw-rvf-ph{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin:0 0 14px}',
       '.tw-rvf-th{position:relative}.tw-rvf-th img{width:56px!important;height:56px!important;max-width:none!important;border-radius:8px;object-fit:cover;display:block}.tw-rvf-th button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#222;color:#fff;font-size:13px;line-height:20px;padding:0;cursor:pointer}',
+      '.tw-rr-modal{max-width:560px;text-align:left}.tw-rr h3{margin:0 0 6px;font-size:22px;text-align:center}.tw-rr-sub{margin:0 0 14px;opacity:.7;font-size:14px;text-align:center}',
+      '.tw-rr-promo{background:#fff7e0;border:1px solid #f5d77a;border-radius:var(--tw-r);padding:12px 14px;margin:0 0 14px;font-size:14px;line-height:1.4}',
+      '.tw-rr-card{border:1px solid rgba(0,0,0,.08);border-radius:var(--tw-r);padding:14px;margin:0 0 12px}.tw-rr-card .tw-rvf-stars{justify-content:flex-start}.tw-rr-card .tw-rvf-ph{justify-content:flex-start;margin:0}.tw-rr-card .tw-in{margin-bottom:8px}',
+      '.tw-rr-prod{display:flex;gap:12px;align-items:center;margin-bottom:8px}.tw-rr-prod img{width:56px!important;height:56px!important;max-width:none!important;border-radius:8px;object-fit:cover;flex:none;background:#eee}.tw-rr-prod b{display:block;font-size:15px}.tw-rr-prod small{opacity:.65}',
+      '.tw-rr-lbl{display:block;font-size:13px;opacity:.7;margin-bottom:6px}.tw-rr-note{display:block;font-size:12px;opacity:.6}.tw-rr .tw-rvf-done h3{font-size:22px;margin:8px 0 0}.tw-rr .tw-rvf-done p{opacity:.7}',
+      '.tw-rr-code{display:block;width:max-content;margin:10px auto;border:2px dashed #222;border-radius:10px;padding:10px 20px;font-size:22px;font-weight:bold;letter-spacing:2px;background:#fff;cursor:pointer}',
       '.tw-rvf-add{display:inline-flex;align-items:center;font-size:13px;border:1.5px dashed #c8c8cd;border-radius:8px;padding:9px 12px;cursor:pointer}.tw-rvf-done{text-align:center;font-size:44px;padding:20px 0}.tw-rvf-done p{font-size:16px;margin:10px 0 0}',
       '.tw-rv-sum{display:flex;gap:28px;flex-wrap:wrap;align-items:center;padding:18px;border:1px solid rgba(0,0,0,.08);border-radius:var(--tw-r);background:#fff;margin-bottom:16px}',
       '.tw-rv-avg{text-align:center}.tw-rv-avg b{display:block;font-size:40px;line-height:1}.tw-rv-avg small{opacity:.65}',
@@ -1780,6 +1786,91 @@
     }).catch(function () {});
   }
 
+
+  /* ================================================================== */
+  /* Pedido de reseña: el link del email/WhatsApp abre la tienda con     */
+  /* ?opinar=TOKEN y acá se muestra el formulario encima                 */
+  /* ================================================================== */
+  function reviewLink() {
+    var q = {};
+    location.search.replace(/^\?/, '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) q[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); });
+    var token = q.opinar;
+    if (!/^[a-f0-9]{32}$/.test(token || '') || !SERVER) return;
+    if (C.popup) C.popup.enabled = false; // que no se superponga el popup de bienvenida
+    var labels = ['', 'No me gustó', 'Podría ser mejor', 'Está bien', 'Me gustó', '¡Me encantó!'];
+    function resize(file, cb) {
+      var r = new FileReader();
+      r.onload = function () { var im = new Image(); im.onload = function () { var sc = Math.min(1, 1200 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', 0.82)); }; im.onerror = function () { cb(null); }; im.src = r.result; };
+      r.readAsDataURL(file);
+    }
+    function url(path) { return SERVER.api + '/api/rr/' + token + path; }
+    fetch(url('?store=' + encodeURIComponent(SERVER.store) + (q.p ? '&p=' + encodeURIComponent(q.p) : '') + (q.s ? '&s=' + encodeURIComponent(q.s) : '')), { credentials: 'omit' })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Error'); return j; }); })
+      .then(function (D) {
+        var box = el('div', { 'class': 'tw-rr' });
+        box.appendChild(el('h3', { text: '¿Qué te pareció tu compra?' }));
+        box.appendChild(el('p', { 'class': 'tw-rr-sub', text: 'Tu opinión ayuda a otras personas a elegir. Solo se publican tu nombre y la inicial de tu apellido.' }));
+        if (D.pct) box.appendChild(el('div', { 'class': 'tw-rr-promo', html: '📸 <b>Subí una foto de tu producto y te regalamos un ' + esc(D.pct) + '% OFF</b> para tu próxima compra.' }));
+        var state = D.products.map(function (p) { return { p: p, rating: p.rating || 0, images: [] }; });
+        state.forEach(function (st) {
+          var p = st.p, card = el('div', { 'class': 'tw-rr-card', 'data-pid': String(p.id) });
+          var img = p.image ? el('img', { src: p.image, alt: '' }) : null;
+          if (img) img.onerror = function () { img.style.visibility = 'hidden'; };
+          card.appendChild(el('div', { 'class': 'tw-rr-prod' }, [img, el('div', {}, [el('b', { text: p.name }), p.variant ? el('small', { text: p.variant }) : null])]));
+          var stars = el('div', { 'class': 'tw-rvf-stars', role: 'radiogroup', 'aria-label': 'Calificación' }), lbl = el('div', { 'class': 'tw-rvf-lbl' });
+          function paint() { $$('button', stars).forEach(function (b, i) { b.classList.toggle('on', i < st.rating); b.setAttribute('aria-checked', String(i + 1 === st.rating)); }); lbl.textContent = labels[st.rating] || ''; }
+          [1, 2, 3, 4, 5].forEach(function (n) { stars.appendChild(el('button', { type: 'button', role: 'radio', 'aria-label': n + ' estrellas', text: '★', onclick: function () { st.rating = n; paint(); } })); });
+          st.ta = el('textarea', { 'class': 'tw-in', rows: '3', maxlength: '2000', placeholder: '¿Qué te gustó? ¿Cómo te quedó el talle? (opcional)' });
+          st.ta.value = p.body || '';
+          var ph = el('div', { 'class': 'tw-rvf-ph' }), file = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple', style: 'display:none' });
+          var add = el('label', { 'class': 'tw-rvf-add' }, [document.createTextNode('📷 Agregar fotos'), file]);
+          function drawPh() {
+            ph.innerHTML = '';
+            st.images.forEach(function (d, ix) { ph.appendChild(el('div', { 'class': 'tw-rvf-th' }, [el('img', { src: d, alt: '' }), el('button', { type: 'button', 'aria-label': 'Quitar', text: '×', onclick: function () { st.images.splice(ix, 1); drawPh(); } })])); });
+            if (st.images.length < 3) ph.appendChild(add);
+          }
+          file.onchange = function () { [].slice.call(file.files, 0, 3 - st.images.length).forEach(function (f) { resize(f, function (d) { if (d && st.images.length < 3) { st.images.push(d); drawPh(); } }); }); file.value = ''; };
+          drawPh(); paint();
+          [stars, lbl, st.ta, ph].forEach(function (n) { card.appendChild(n); });
+          box.appendChild(card);
+        });
+        var nameIn = el('input', { 'class': 'tw-in', type: 'text', placeholder: 'Tu nombre', maxlength: '60', autocomplete: 'name' });
+        nameIn.value = D.author || '';
+        box.appendChild(el('div', { 'class': 'tw-rr-card' }, [el('label', { 'class': 'tw-rr-lbl', text: 'Tu nombre' }), nameIn, el('small', { 'class': 'tw-rr-note', text: 'Se publica como "Nombre A.". Tu email no se muestra.' })]));
+        var err = el('div', { 'class': 'tw-err' }), send = el('button', { 'class': 'tw-btn', type: 'button', text: 'Enviar mi opinión', style: 'width:100%' });
+        box.appendChild(send); box.appendChild(err);
+        var m = openModal(box, { cls: 'tw-rr-modal' });
+        send.onclick = function () {
+          err.textContent = '';
+          var items = state.filter(function (x) { return x.rating; }).map(function (x) { return { product_id: x.p.id, rating: x.rating, body: x.ta.value, images: x.images }; });
+          if (!items.length) { err.textContent = 'Tocá las estrellas para calificar al menos un producto.'; return; }
+          if (nameIn.value.trim().length < 2) { err.textContent = 'Escribí tu nombre.'; nameIn.focus(); return; }
+          send.disabled = true; send.textContent = 'Enviando…';
+          fetch(url(''), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ s: SERVER.store, name: nameIn.value, items: items }) })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'No se pudo enviar'); return j; }); })
+            .then(function (j) {
+              emit('review_submit', { source: 'link', photos: items.some(function (x) { return x.images.length; }) });
+              var c = j.coupon;
+              box.innerHTML = '<div class="tw-rvf-done">💛<h3>¡Gracias por tu opinión!</h3><p>La vamos a publicar en la tienda en breve.</p></div>';
+              if (c) {
+                var code = el('div', { 'class': 'tw-rr-code', title: 'Copiar', text: c.code, onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(c.code); code.textContent = '¡Copiado!'; setTimeout(function () { code.textContent = c.code; }, 1200); } });
+                box.appendChild(el('div', { 'class': 'tw-rr-promo', style: 'text-align:center' }, [el('b', { text: '¡Gracias por tu foto! Tu ' + c.pct + '% OFF:' }), code,
+                  el('small', { 'class': 'tw-rr-note', text: 'Un solo uso' + (c.expires ? ' · vence el ' + new Date(c.expires).toLocaleDateString('es-AR') : '') + '. También te lo mandamos por email.' })]));
+                if (c.url) box.appendChild(el('a', { 'class': 'tw-btn', href: c.url, text: 'Usar mi descuento', style: 'width:100%' }));
+              } else {
+                if (j.couponError) box.appendChild(el('p', { 'class': 'tw-err', text: j.couponError }));
+                box.appendChild(el('button', { 'class': 'tw-btn', type: 'button', text: 'Seguir mirando la tienda', style: 'width:100%', onclick: m.close }));
+              }
+            })
+            .catch(function (e) { err.textContent = e.message; send.disabled = false; send.textContent = 'Enviar mi opinión'; });
+        };
+        if (D.focus) { var f = $('.tw-rr-card[data-pid="' + D.focus + '"]', box); if (f) setTimeout(function () { f.scrollIntoView({ block: 'center' }); }, 250); }
+      })
+      .catch(function (e) {
+        openModal(el('div', { 'class': 'tw-rr' }, [el('h3', { text: 'Este link ya no está disponible' }), el('p', { 'class': 'tw-rr-sub', text: 'Podés dejar tu opinión desde la página del producto.' })]));
+      });
+  }
+
   /* ================================================================== */
   /* 12. WhatsApp                                                        */
   /* ================================================================== */
@@ -2405,7 +2496,7 @@
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
     try { sessionStorage.setItem('tw_pv', String(Number(sessionStorage.getItem('tw_pv') || 0) + 1)); } catch (e) {}
-    [countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
+    [reviewLink, countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();

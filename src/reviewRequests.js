@@ -83,7 +83,13 @@ function storeUrl(store) {
   const d = store.detected_style && store.detected_style.origin;
   return d || tn.storeUrl(store) || '';
 }
-function linkFor(row, pid, s) { return `${publicBase()}/r/${row.token}${pid ? `?p=${pid}${s ? '&s=' + s : ''}` : ''}`; }
+// El link abre la tienda (dominio propio) y el widget muestra el formulario encima. Sin dominio: página propia de la app.
+function linkFor(store, row, pid, s) {
+  const extra = pid ? `&p=${pid}${s ? '&s=' + s : ''}` : '';
+  const home = tn.storeUrl(store);
+  if (home) return `${home}/?opinar=${row.token}${extra}`;
+  return `${publicBase()}/r/${row.token}${extra.replace(/^&/, '?')}`;
+}
 
 /** Productos de un pedido, sin repetir (un mismo producto en dos talles se opina una vez). */
 function orderProducts(o) {
@@ -103,12 +109,12 @@ function orderProducts(o) {
 /* ------------------------------------------------------------------ */
 /* Email                                                               */
 /* ------------------------------------------------------------------ */
-function vars(store, row, cfg) { return { name: firstName(row.name) || 'hola', store: store.name || '', order: row.order_number || '', url: linkFor(row), discount: photoPct(cfg || cfgOf(store)) || '' }; }
+function vars(store, row, cfg) { return { name: firstName(row.name) || 'hola', store: store.name || '', order: row.order_number || '', url: linkFor(store, row), discount: photoPct(cfg || cfgOf(store)) || '' }; }
 
 function emailHtml(store, cfg, row) {
   const v = vars(store, row, cfg);
   const color = storeColor(store, cfg);
-  const link = (pid, s) => linkFor(row, pid, s);
+  const link = (pid, s) => linkFor(store, row, pid, s);
   const pct = photoPct(cfg);
   const intro = escH(msg.fill(cfg.text, v)).replace(/\n/g, '<br>');
   const items = (row.products || []).slice(0, 6).map((p) => `
@@ -371,6 +377,18 @@ async function existingFor(row) {
   return Object.fromEntries(rows.map((r) => [r.id, r]));
 }
 
+/** Datos para armar el formulario (en la tienda, desde el widget). */
+function pageData(store, row, existing, q) {
+  const cfg = cfgOf(store);
+  const prefill = { p: Number(q.p) || 0, s: Math.max(0, Math.min(5, Math.round(Number(q.s) || 0))) };
+  const products = (row.products || []).map((p) => {
+    const ex = existing[String(p.id)] || {};
+    return { id: p.id, name: p.name, variant: p.variant || '', image: /^https:/.test(p.image || '') ? p.image : '', rating: p.id === prefill.p && prefill.s ? prefill.s : (ex.rating || 0), body: ex.body || '' };
+  });
+  const author = Object.values(existing)[0] ? Object.values(existing)[0].author : (row.name || '');
+  return { products, author, focus: prefill.p, pct: photoPct(cfg) };
+}
+
 function pageHtml(store, row, existing, q) {
   const cfg = cfgOf(store);
   const color = storeColor(store, cfg);
@@ -457,4 +475,4 @@ function expiredHtml(store) {
 <p>Podés dejar tu opinión desde la página del producto${store ? ' en ' + escH(store.name || 'la tienda') : ''}.</p></body></html>`;
 }
 
-module.exports = { TEMPLATE_TEXT, photoPct, DEFAULTS, cfgOf, migrate, sync, sendTest, preview, stats, submitPublic, submitFromOrder, requestByToken, existingFor, pageHtml, expiredHtml, statusFor };
+module.exports = { pageData, TEMPLATE_TEXT, photoPct, DEFAULTS, cfgOf, migrate, sync, sendTest, preview, stats, submitPublic, submitFromOrder, requestByToken, existingFor, pageHtml, expiredHtml, statusFor };
