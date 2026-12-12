@@ -968,6 +968,17 @@
     if (last && Date.now() - last < cfg.showEveryDays * 86400000) { setTimeout(showLauncher, 1500); return; }
     var shown = false;
     function show() { if (shown) return; shown = true; openPopup(); }
+    // En la ficha de producto no interrumpimos a quien recién llega: se ofrece desde la segunda página vista
+    // (con el botón flotante siempre disponible), y en computadora al intentar salir
+    if (cfg.gentleOnProduct !== false && isProductPage()) {
+      var pv = 0;
+      try { pv = Number(sessionStorage.getItem('tw_pv') || 0); } catch (e) {}
+      if (pv < 2) {
+        setTimeout(showLauncher, 1500);
+        if (!isMobile()) document.addEventListener('mouseout', function (e) { if (!e.relatedTarget && e.clientY <= 0) show(); });
+        return;
+      }
+    }
     if (cfg.trigger === 'exit' && !isMobile()) {
       document.addEventListener('mouseout', function (e) { if (!e.relatedTarget && e.clientY <= 0) show(); });
       setTimeout(show, 45000);
@@ -2387,6 +2398,7 @@
     injectCSS();
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
+    try { sessionStorage.setItem('tw_pv', String(Number(sessionStorage.getItem('tw_pv') || 0) + 1)); } catch (e) {}
     [countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });

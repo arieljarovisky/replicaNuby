@@ -810,7 +810,17 @@ tr.picked td{background:rgba(59,130,246,.06)}
           '<div class="kpi"><span>Ventas con cupón de carrito</span><b>' + money(sl.cartCoupon.revenue) + '</b><small>' + n(sl.cartCoupon.paid) + ' pagadas · ' + n(sl.pendingOrders) + ' pedidos sin pagar en total</small></div></div>' +
           '<p class="muted" style="margin:-6px 0 14px;font-size:12px">Ventas y conversión desde el ' + dt(sl.since) + ', cuando la app empezó a medir visitas. Datos de Tiendanube (se actualizan cada 10 minutos).</p>'
           : (s.salesError ? '<div class="card"><span class="tag warn">Ventas</span> No pude leer los pedidos de Tiendanube: ' + esc(s.salesError) + '</div>' : '');
-        document.getElementById('dash').innerHTML = salesHtml + '<div class="kpis">' +
+        var fn = s.funnel, funnelHtml = '';
+        if (fn && !fn.error) {
+          var steps = [['Visitantes', fn.visitors], ['Vieron un producto', fn.product], ['Agregaron al carrito', fn.atc], ['Llegaron al checkout', fn.checkout], ['Compraron (pagado)', fn.paid]];
+          var top = steps[0][1] || 1;
+          funnelHtml = '<div class="card"><h2>Embudo de compra</h2><p class="muted" style="margin:-4px 0 12px;font-size:12px">Desde el ' + dt(fn.since) + '. Cada paso cuenta personas distintas; el porcentaje es contra el paso anterior.</p>' +
+            steps.map(function (st, i) {
+              var prev = i ? steps[i - 1][1] : 0, w = Math.max(2, Math.round(st[1] / top * 100));
+              return '<div style="display:grid;grid-template-columns:170px 1fr 120px;gap:10px;align-items:center;margin:6px 0"><span>' + st[0] + '</span><div style="background:#eef1f7;border-radius:6px;height:22px"><div style="width:' + w + '%;height:100%;border-radius:6px;background:#2f5bea"></div></div><span class="num"><b>' + n(st[1]) + '</b>' + (i ? ' <small class="muted">' + pct(prev ? st[1] / prev : 0) + '</small>' : '') + '</span></div>';
+            }).join('') + '<p class="muted" style="font-size:12px;margin-top:8px">"Llegaron al checkout" suma los carritos abandonados que registró Tiendanube y los pedidos hechos.</p></div>';
+        }
+        document.getElementById('dash').innerHTML = salesHtml + funnelHtml + '<div class="kpis">' +
           '<div class="kpi"><span>Visitantes únicos</span><b>' + n(s.visitors) + '</b><small>' + n(s.pageviews) + ' páginas vistas</small></div>' +
           '<div class="kpi"><span>Leads captados</span><b>' + n(s.leads) + '</b><small>' + pct(s.popupConversion) + ' de ' + n(s.popupViews) + ' popups vistos</small></div>' +
           '<div class="kpi"><span>Ventas recuperadas</span><b>' + money(s.carts.revenue) + '</b><small>' + n(s.carts.recovered) + ' de ' + n(s.carts.sent) + ' carritos contactados</small></div>' +

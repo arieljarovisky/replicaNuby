@@ -640,8 +640,23 @@ admin.get('/stores/:id/stats', asyncH(async (req, res) => {
   } catch (e) { salesError = e.message; }
   const visitors = (byType.pageview || {}).u || 0;
   if (sales) sales.conversion = visitors ? sales.paidOrders / visitors : 0;
+  // Embudo: visitantes únicos en cada paso (desde que se mide el agregado al carrito)
+  let funnel = null;
+  try {
+    const atcStart = (await query(`SELECT min(created_at) AS t FROM events WHERE store_id=$1 AND type='add_to_cart'`, [s.id])).rows[0].t;
+    if (atcStart) {
+      const fFrom = new Date(Math.max(new Date(atcStart).getTime(), from.getTime()));
+      const f = (await query(`SELECT count(DISTINCT visitor) FILTER (WHERE type='pageview')::int AS visitors,
+                 count(DISTINCT visitor) FILTER (WHERE type='pageview' AND meta ? 'product')::int AS product,
+                 count(DISTINCT visitor) FILTER (WHERE type='add_to_cart')::int AS atc
+               FROM events WHERE store_id=$1 AND created_at BETWEEN $2 AND $3`, [s.id, fFrom, to])).rows[0];
+      const ck = (await query(`SELECT count(*)::int AS n FROM abandoned_carts WHERE store_id=$1 AND tn_created_at BETWEEN $2 AND $3`, [s.id, fFrom, to])).rows[0].n;
+      const fs = await salesSummary(s, fFrom, to);
+      funnel = { since: fFrom.toISOString(), visitors: f.visitors, product: f.product, atc: f.atc, checkout: ck + fs.orders, orders: fs.orders, paid: fs.paidOrders };
+    }
+  } catch (e) { funnel = { error: e.message }; }
   res.json({
-    sales, salesError,
+    sales, salesError, funnel,
     visitors: (byType.pageview || {}).u || 0,
     pageviews: (byType.pageview || {}).n || 0,
     popupViews,
