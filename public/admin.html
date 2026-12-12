@@ -336,6 +336,16 @@ tr.picked td{background:rgba(59,130,246,.06)}
           { k: 'transferDiscount', l: '% de descuento por transferencia', t: 'number', help: '0 = no mostrar' }, { k: 'transferColor', l: 'Color', t: 'color' },
           { k: 'transferText', l: 'Texto después del precio', t: 'text' }, { k: 'buttonText', l: 'Texto del botón', t: 'text' },
           { k: 'buttonBg', l: 'Color del botón', t: 'color' }, { k: 'buttonColor', l: 'Texto del botón', t: 'color' }] }] },
+    { key: 'convBoost', icon: '📈', title: 'Mejoras de conversión', group: 'Inicio de la tienda', page: 'product',
+      desc: 'Ordena la tienda en el celular para que nada tape el precio ni el botón de compra, y avisa en la promo por cantidad cuando ya llega al envío gratis.',
+      sections: [{ t: 'Qué mejora', fields: [
+        { k: 'descHeadings', l: 'Títulos de la descripción en tamaño normal (hoy se ven gigantes)', t: 'bool', full: 1 },
+        { k: 'hideWishFab', l: 'Sacar el corazón flotante en el celular (ya está el botón "Agregar a favoritos")', t: 'bool', full: 1 },
+        { k: 'waCompact', l: 'Botón de WhatsApp más chico en el celular', t: 'bool', full: 1 },
+        { k: 'compactHeader', l: 'Esconder el buscador al bajar en el celular (vuelve al subir)', t: 'bool', full: 1 },
+        { k: 'compactCookie', l: 'Aviso de cookies en una línea', t: 'bool', full: 1 },
+        { k: 'shipTag', l: 'En "Lleva 2 / Lleva 3", avisar cuando ya tiene envío gratis', t: 'bool', full: 1 },
+        { k: 'shipTagText', l: 'Texto del aviso', t: 'text', when: ['shipTag', true] }] }] },
     { key: 'deliveryBar', icon: '⏱️', title: 'Barra de entrega', group: 'Inicio de la tienda', page: 'home',
       desc: 'Barra negra arriba de todo: "Comprá dentro de 02:15:30 y te llega HOY". Calcula sola el día de llegada según la hora de corte, fines de semana y feriados.',
       sections: [
