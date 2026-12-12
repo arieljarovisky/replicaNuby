@@ -2347,6 +2347,19 @@
     if (cfg.compactCookie) css.push('@media (max-width:768px){.js-notification-cookie-private{padding:6px 10px!important;font-size:11px!important;line-height:1.3!important;display:flex!important;align-items:center;gap:8px}.js-notification-cookie-private .notification-accept-btn{padding:4px 10px!important;font-size:11px!important;margin:0!important;white-space:nowrap}}');
     if (cfg.compactHeader) css.push('@media (max-width:768px){.tw-hdr-compact .js-search-container{max-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;opacity:0;transition:max-height .2s,opacity .2s}.js-search-container{transition:max-height .2s,opacity .2s;max-height:80px}}');
     var st = document.createElement('style'); st.textContent = css.join('\n'); document.head.appendChild(st);
+    // Si la descripción arranca repitiendo el nombre del producto como título, se oculta ese título
+    if (cfg.dupTitle !== false && isProductPage()) {
+      var norm = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); };
+      var pn = norm(productName());
+      $$('.user-content.product-description-content').forEach(function (d) {
+        var h = $('h1, h2, h3', d);
+        if (!h || !pn) return;
+        var ht = norm(h.textContent), words = pn.split(' ').filter(function (w) { return w.length > 2; });
+        var same = words.filter(function (w) { return ht.indexOf(w) > -1; }).length;
+        // Primer título del texto que comparte casi todas las palabras con el nombre
+        if (words.length && same / words.length >= 0.7 && !h.previousElementSibling) h.style.display = 'none';
+      });
+    }
     if (cfg.compactHeader) {
       // Se esconde el buscador al bajar y vuelve al subir. Pide 40 px en una dirección para no reaccionar
       // al pequeño salto que hace el navegador cuando la fila se esconde.

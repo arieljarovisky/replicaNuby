@@ -748,6 +748,33 @@ admin.get('/stores/:id/coupon-usage', asyncH(async (req, res) => {
   res.json(out);
 }));
 
+// Revisión de textos de productos: material del nombre que no aparece en la descripción
+admin.get('/stores/:id/product-audit', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const MATS = ['algodon', 'lycra', 'microfibra', 'micromodal', 'modal', 'viscosa', 'liocel', 'poliamida', 'nylon', 'encaje', 'saten', 'polar', 'franela'];
+  const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const out = [];
+  for (let page = 1; page <= 10; page++) {
+    let list;
+    try { list = await tn.get(s, `/products?per_page=200&page=${page}&published=true&fields=id,name,description,canonical_url`); }
+    catch (e) { if (e.status === 404) break; throw e; }
+    if (!Array.isArray(list) || !list.length) break;
+    list.forEach((p) => {
+      const name = norm(tn.pickLang(p.name)), desc = norm(String(tn.pickLang(p.description) || '').replace(/<[^>]+>/g, ' '));
+      const intro = desc.slice(0, 400);
+      const inName = MATS.filter((m) => new RegExp('\\b' + m + '\\b').test(name));
+      const inIntro = MATS.filter((m) => new RegExp('\\b' + m + '\\b').test(intro));
+      const missing = inName.filter((m) => !new RegExp('\\b' + m + '\\b').test(desc));
+      const other = inIntro.filter((m) => inName.indexOf(m) < 0);
+      if (inName.length && (missing.length || (other.length && !inIntro.some((m) => inName.indexOf(m) > -1)))) {
+        out.push({ id: p.id, name: tn.pickLang(p.name), url: p.canonical_url, nameSays: inName, descriptionSays: inIntro, missing });
+      }
+    });
+    if (list.length < 200) break;
+  }
+  res.json(out);
+}));
+
 // Pedidos pendientes de pago
 admin.get('/stores/:id/pending-orders', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
