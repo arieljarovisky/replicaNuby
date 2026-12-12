@@ -610,6 +610,17 @@ admin.get('/wa/templates/:name', asyncH(async (req, res) => {
   try { res.json(await msg.templateStatus(req.params.name, waba)); } catch (e) { res.status(400).json({ error: e.message }); }
 }));
 
+// Pedidos que hizo un cliente después de su carrito (para revisar la atribución)
+admin.get('/stores/:id/carts/:cartId/orders', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!/^\d{1,20}$/.test(req.params.cartId)) return res.status(400).json({ error: 'Carrito inválido' });
+  const { rows } = await query('SELECT * FROM abandoned_carts WHERE store_id=$1 AND id=$2', [s.id, req.params.cartId]);
+  if (!rows[0] || !rows[0].email) return res.json([]);
+  const since = new Date(rows[0].tn_created_at).toISOString();
+  const list = await tn.get(s, `/orders?created_at_min=${encodeURIComponent(since)}&q=${encodeURIComponent(rows[0].email)}&per_page=20&fields=id,number,contact_email,payment_status,status,total,created_at`);
+  res.json(Array.isArray(list) ? list : []);
+}));
+
 // Pedidos pendientes de pago
 admin.get('/stores/:id/pending-orders', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
