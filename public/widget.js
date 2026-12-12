@@ -2080,6 +2080,49 @@
     try { new MutationObserver(programar).observe(document.body, { childList: true, subtree: false, attributes: true, attributeFilter: ['class', 'style'] }); } catch (e) {}
   }
 
+
+  /* ================================================================== */
+  /* Galería del producto: que las barras fijas de abajo no tapen fotos  */
+  /* ================================================================== */
+  function galleryFit() {
+    if (!isProductPage()) return;
+    var gal = $('.js-product-images');
+    if (!gal) return;
+    function bottomBars() {
+      var h = 0;
+      ['.tw-fs', '.tw-sticky'].forEach(function (sel) {
+        var e = $(sel);
+        if (!e) return;
+        var st = getComputedStyle(e);
+        if (st.display === 'none' || st.visibility === 'hidden' || st.position !== 'fixed') return;
+        var r = e.getBoundingClientRect();
+        if (r.height && r.top < innerHeight && r.bottom > innerHeight - 200) h = Math.max(h, innerHeight - r.top);
+      });
+      return h;
+    }
+    function headerBottom() {
+      var b = 0;
+      $$('.js-head-main, header, .tw-db').forEach(function (e) {
+        var st = getComputedStyle(e);
+        if (st.position === 'fixed' || st.position === 'sticky') { var r = e.getBoundingClientRect(); if (r.top <= 2) b = Math.max(b, r.bottom); }
+      });
+      return b;
+    }
+    var orig = null;
+    function fit() {
+      if (getComputedStyle(gal).position !== 'sticky') return;
+      if (orig == null) orig = gal.style.top || '';
+      var top = headerBottom(), room = innerHeight - top - bottomBars() - 8, h = gal.offsetHeight;
+      // Si entra, queda pegada debajo del encabezado; si no entra, se pega cuando su borde de abajo llega arriba de las barras
+      gal.style.setProperty('top', Math.round(h <= room ? top : innerHeight - bottomBars() - 8 - h) + 'px', 'important');
+    }
+    var pend = false;
+    function soon() { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; fit(); }); }
+    fit(); setTimeout(fit, 800); setTimeout(fit, 2500);
+    addEventListener('resize', soon); addEventListener('scroll', soon, { passive: true });
+    try { new MutationObserver(soon).observe(gal, { childList: true, subtree: true }); } catch (e) {}
+  }
+
   /* ================================================================== */
   /* Arranque                                                            */
   /* ================================================================== */
@@ -2093,7 +2136,7 @@
     injectCSS();
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
-    [countdown, deliveryBar, freeShip, quickshop, whatsapp, stickyCart, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
+    [countdown, deliveryBar, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();
