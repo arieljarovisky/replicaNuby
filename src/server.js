@@ -621,6 +621,26 @@ admin.get('/stores/:id/carts/:cartId/orders', asyncH(async (req, res) => {
   res.json(Array.isArray(list) ? list : []);
 }));
 
+// Uso de los cupones que genera la app (REGALO del raspá y ganá, VOLVE de carritos)
+admin.get('/stores/:id/coupon-usage', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.since || '')) ? req.query.since : new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const prefixes = String(req.query.prefix || 'REGALO,VOLVE').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
+  const out = [];
+  for (let page = 1; page <= 10; page++) {
+    let list;
+    try { list = await tn.get(s, `/orders?created_at_min=${since}T00:00:00Z&per_page=200&page=${page}&fields=id,number,coupon,payment_status,status,total,created_at,contact_email`); }
+    catch (e) { if (e.status === 404) break; throw e; }
+    if (!Array.isArray(list) || !list.length) break;
+    list.forEach((o) => (o.coupon || []).forEach((c) => {
+      const code = String(c.code || '').toUpperCase();
+      if (prefixes.some((p) => code.indexOf(p) === 0)) out.push({ number: o.number, code, payment_status: o.payment_status, status: o.status, total: Number(o.total), created_at: o.created_at });
+    }));
+    if (list.length < 200) break;
+  }
+  res.json(out);
+}));
+
 // Pedidos pendientes de pago
 admin.get('/stores/:id/pending-orders', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
