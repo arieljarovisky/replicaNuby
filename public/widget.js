@@ -1684,7 +1684,7 @@
         if (cfg.allowWrite) head.appendChild(el('button', { 'class': 'tw-btn ghost tw-rv-write', type: 'button', text: cfg.writeText || 'Escribir una opinión', onclick: writeReview }));
         wrap.appendChild(head);
         var total = d.count || 0;
-        if (!total) { wrap.appendChild(el('p', { 'class': 'tw-rv-empty', text: cfg.emptyText || '' })); return; }
+        if (!total) { wrap.appendChild(el('p', { 'class': 'tw-rv-empty', text: cfg.emptyText || 'Todavía no hay opiniones de este producto. ¡Contanos qué te pareció!' })); return; }
         var bars = [5, 4, 3, 2, 1].map(function (n) { var c = d.dist[n - 1] || 0; return '<div class="tw-rv-bar"><span>' + n + '★</span><i><span style="width:' + (total ? Math.round(c / total * 100) : 0) + '%"></span></i><span>' + c + '</span></div>'; }).join('');
         wrap.appendChild(el('div', { 'class': 'tw-rv-sum', html: '<div class="tw-rv-avg"><b>' + d.avg.toLocaleString('es-AR') + '</b>' + starsHTML(d.avg) + '<br><small>' + total + (total === 1 ? ' opinión' : ' opiniones') + '</small></div><div class="tw-rv-bars">' + bars + '</div>' }));
         wrap.appendChild(list);
