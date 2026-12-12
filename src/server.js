@@ -488,6 +488,39 @@ function range(req) {
   return [isNaN(from) ? new Date(Date.now() - 29 * 86400000) : from, isNaN(to) ? new Date() : to];
 }
 
+// Ventas del período desde Tiendanube (cacheado 10 min): pedidos, facturación y pedidos con cupones de la app
+const salesCache = new Map();
+async function salesSummary(store, from, to) {
+  const key = `${store.id}|${from.toISOString().slice(0, 13)}|${to.toISOString().slice(0, 13)}`;
+  const hit = salesCache.get(key);
+  if (hit && hit.exp > Date.now()) return hit.v;
+  const orders = [];
+  for (let page = 1; page <= 15; page++) {
+    let list;
+    try { list = await tn.get(store, `/orders?created_at_min=${encodeURIComponent(from.toISOString())}&created_at_max=${encodeURIComponent(to.toISOString())}&per_page=200&page=${page}&fields=id,number,coupon,payment_status,status,total,created_at`); }
+    catch (e) { if (e.status === 404) break; throw e; }
+    if (!Array.isArray(list) || !list.length) break;
+    orders.push(...list);
+    if (list.length < 200) break;
+  }
+  const paid = (o) => ['paid', 'authorized'].indexOf(String(o.payment_status || '').toLowerCase()) > -1 && o.status !== 'cancelled';
+  const valid = orders.filter((o) => o.status !== 'cancelled');
+  const withPrefix = (pre) => {
+    const l = valid.filter((o) => (o.coupon || []).some((c) => String(c.code || '').toUpperCase().indexOf(pre) === 0));
+    const pl = l.filter(paid);
+    return { orders: l.length, paid: pl.length, revenue: pl.reduce((a, o) => a + (Number(o.total) || 0), 0), pending: l.filter((o) => !paid(o)).reduce((a, o) => a + (Number(o.total) || 0), 0) };
+  };
+  const paidList = valid.filter(paid);
+  const revenue = paidList.reduce((a, o) => a + (Number(o.total) || 0), 0);
+  const v = {
+    orders: valid.length, paidOrders: paidList.length, revenue, avgTicket: paidList.length ? revenue / paidList.length : 0,
+    pendingOrders: valid.filter((o) => String(o.payment_status).toLowerCase() === 'pending').length,
+    scratch: withPrefix('REGALO'), cartCoupon: withPrefix('VOLVE')
+  };
+  salesCache.set(key, { v, exp: Date.now() + 10 * 60000 });
+  return v;
+}
+
 admin.get('/stores/:id/stats', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const [from, to] = range(req);
@@ -534,7 +567,18 @@ admin.get('/stores/:id/stats', asyncH(async (req, res) => {
     days.push({ d, pv: r.pv || 0, uv: r.uv || 0, popup: r.popup || 0, leads: ld[d] || 0 });
   }
   const popupViews = (byType.popup_view || {}).n || 0;
+  // Para la conversión, las ventas se cuentan solo desde que la app mide visitas
+  let sales = null, salesError = null;
+  try {
+    const first = (await query(`SELECT min(created_at) AS t FROM events WHERE store_id=$1 AND type='pageview'`, [s.id])).rows[0].t;
+    const sFrom = first && new Date(first) > from ? new Date(first) : from;
+    sales = await salesSummary(s, sFrom, to);
+    sales.since = sFrom.toISOString();
+  } catch (e) { salesError = e.message; }
+  const visitors = (byType.pageview || {}).u || 0;
+  if (sales) sales.conversion = visitors ? sales.paidOrders / visitors : 0;
   res.json({
+    sales, salesError,
     visitors: (byType.pageview || {}).u || 0,
     pageviews: (byType.pageview || {}).n || 0,
     popupViews,

@@ -791,7 +791,15 @@ tr.picked td{background:rgba(59,130,246,.06)}
           abHtml = '<div class="card"><h2>Prueba A/B del popup</h2><table><tr><th>Versión</th><th class="num">Vistas</th><th class="num">Leads</th><th class="num">Conversión</th></tr>' +
             (s.ab || []).map(function (r) { return '<tr><td><b>' + esc(r.v) + '</b></td><td class="num">' + n(r.views) + '</td><td class="num">' + n(r.leads) + '</td><td class="num">' + pct(r.views ? r.leads / r.views : 0) + '</td></tr>'; }).join('') + '</table></div>';
         }
-        document.getElementById('dash').innerHTML = '<div class="kpis">' +
+        var sl = s.sales;
+        var salesHtml = sl ? '<div class="kpis">' +
+          '<div class="kpi"><span>Ventas pagadas</span><b>' + money(sl.revenue) + '</b><small>' + n(sl.paidOrders) + ' pedidos · ticket promedio ' + money(sl.avgTicket) + '</small></div>' +
+          '<div class="kpi"><span>Conversión</span><b>' + pct(sl.conversion) + '</b><small>' + n(sl.paidOrders) + ' compras de ' + n(s.visitors) + ' visitantes</small></div>' +
+          '<div class="kpi"><span>Ventas con cupón del raspá</span><b>' + money(sl.scratch.revenue) + '</b><small>' + n(sl.scratch.paid) + ' pagadas' + (sl.scratch.pending ? ' · ' + money(sl.scratch.pending) + ' pendiente de pago' : '') + '</small></div>' +
+          '<div class="kpi"><span>Ventas con cupón de carrito</span><b>' + money(sl.cartCoupon.revenue) + '</b><small>' + n(sl.cartCoupon.paid) + ' pagadas · ' + n(sl.pendingOrders) + ' pedidos sin pagar en total</small></div></div>' +
+          '<p class="muted" style="margin:-6px 0 14px;font-size:12px">Ventas y conversión desde el ' + dt(sl.since) + ', cuando la app empezó a medir visitas. Datos de Tiendanube (se actualizan cada 10 minutos).</p>'
+          : (s.salesError ? '<div class="card"><span class="tag warn">Ventas</span> No pude leer los pedidos de Tiendanube: ' + esc(s.salesError) + '</div>' : '');
+        document.getElementById('dash').innerHTML = salesHtml + '<div class="kpis">' +
           '<div class="kpi"><span>Visitantes únicos</span><b>' + n(s.visitors) + '</b><small>' + n(s.pageviews) + ' páginas vistas</small></div>' +
           '<div class="kpi"><span>Leads captados</span><b>' + n(s.leads) + '</b><small>' + pct(s.popupConversion) + ' de ' + n(s.popupViews) + ' popups vistos</small></div>' +
           '<div class="kpi"><span>Ventas recuperadas</span><b>' + money(s.carts.revenue) + '</b><small>' + n(s.carts.recovered) + ' de ' + n(s.carts.sent) + ' carritos contactados</small></div>' +
