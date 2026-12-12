@@ -567,8 +567,9 @@
       '.tw-wa a{width:56px;height:56px;border-radius:50%;background:#25d366;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.2);transition:transform .15s}.tw-wa a:hover{transform:scale(1.07)}',
       '.tw-wa-tip{background:#fff;font-size:13px;padding:8px 12px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap}@media(max-width:767px){.tw-wa-tip{display:none}}',
       /* toast */
-      '.tw-toast{position:fixed;bottom:20px;z-index:99975;display:flex;gap:12px;align-items:center;background:#fff;border-radius:var(--tw-r);box-shadow:0 8px 28px rgba(0,0,0,.15);padding:10px 14px 10px 10px;max-width:330px;font-size:13px;line-height:1.35;opacity:0;transform:translateY(16px);transition:opacity .3s,transform .3s;text-decoration:none;color:#1d1d1f}',
+      '.tw-toast{position:fixed;bottom:20px;z-index:99975;display:flex;gap:12px;align-items:center;background:#fff;border-radius:var(--tw-r);box-shadow:0 8px 28px rgba(0,0,0,.15);padding:10px 30px 10px 10px;max-width:330px;font-size:13px;line-height:1.35;opacity:0;transform:translateY(16px);transition:opacity .3s,transform .3s;text-decoration:none;color:#1d1d1f}',
       '.tw-toast.on{opacity:1;transform:none}a.tw-toast{cursor:pointer}a.tw-toast:hover{box-shadow:0 10px 32px rgba(0,0,0,.22)}.tw-toast.left{left:20px}.tw-toast.right{right:20px}.tw-toast img{width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none}.tw-toast small{display:block;opacity:.6;margin-top:2px}',
+      '.tw-toast-x{position:absolute;top:4px;right:4px;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none;color:#1d1d1f;font-size:18px;line-height:24px;text-align:center;cursor:pointer;opacity:.45}.tw-toast-x:hover{opacity:1;background:rgba(0,0,0,.06)}',
       '@media(max-width:767px){.tw-toast{left:10px!important;right:10px!important;max-width:none}}'
     ].join('');
     document.head.appendChild(el('style', { id: 'tw-css', text: css }));
@@ -1044,20 +1045,31 @@
     var src = PREVIEW ? Promise.resolve([{ name: 'Lucía', city: 'Rosario', product: 'Producto de ejemplo', minutesAgo: 14, image: '' }]) : getJSON('/api/recent-sales');
     src.then(function (items) {
       if (!Array.isArray(items) || !items.length) return;
-      var i = 0, count = 0;
+      var i = 0, count = 0, timer = null;
+      function closed() { try { return sessionStorage.getItem('tw_rs_closed') === '1'; } catch (e) { return false; } }
+      if (closed()) return;
       function ago(min) { return min < 60 ? 'hace ' + Math.max(1, Math.round(min)) + ' min' : min < 1440 ? 'hace ' + Math.round(min / 60) + ' h' : 'hace ' + Math.round(min / 1440) + ' días'; }
       function next() {
-        if (count >= cfg.maxPerVisit) return;
+        if (count >= cfg.maxPerVisit || closed()) return;
         var it = items[i++ % items.length]; count++;
         var url = safeUrl(it.url);
         var t = root(el(url ? 'a' : 'div', url ? { 'class': 'tw-toast ' + cfg.position, href: url } : { 'class': 'tw-toast ' + cfg.position }));
         t.innerHTML = (safeUrl(it.image) ? '<img src="' + esc(it.image) + '" alt="">' : '') +
           '<div><b>' + esc(it.name || 'Alguien') + '</b>' + (it.city ? ' de ' + esc(it.city) : '') + ' compró <b>' + esc(it.product || '') + '</b><small>' + ago(it.minutesAgo || 0) + '</small></div>';
+        function hide() { t.classList.remove('on'); setTimeout(function () { t.remove(); }, 400); }
+        var x = el('button', { 'class': 'tw-toast-x', type: 'button', 'aria-label': 'Cerrar', text: '×' });
+        x.addEventListener('click', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          try { sessionStorage.setItem('tw_rs_closed', '1'); } catch (err) {}
+          clearTimeout(timer); hide();
+          emit('recent_sale_close', {});
+        });
+        t.appendChild(x);
         if (url) t.addEventListener('click', function () { emit('recent_sale_click', { product: it.productId || '' }); });
         relayoutBottom();
         requestAnimationFrame(function () { t.classList.add('on'); });
-        setTimeout(function () { t.classList.remove('on'); setTimeout(function () { t.remove(); }, 400); }, cfg.displaySeconds * 1000);
-        setTimeout(next, cfg.intervalSeconds * 1000);
+        setTimeout(hide, cfg.displaySeconds * 1000);
+        timer = setTimeout(next, cfg.intervalSeconds * 1000);
       }
       setTimeout(next, PREVIEW ? 800 : cfg.firstDelaySeconds * 1000);
     }).catch(function () {});
