@@ -600,41 +600,44 @@ async function salesSummary(store, from, to) {
   return v;
 }
 
-// Mejores clientes: suma de pedidos pagados por cliente (por mail) en todo el historial o en los últimos N meses
-const topCache = new Map();
+// Mejores clientes y regalo de cupón personal
+const vip = require('./vip');
 admin.get('/stores/:id/top-customers', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const months = Math.min(Math.max(Number(req.query.months) || 0, 0), 60);
-  const key = s.id + '|' + months;
-  const hit = topCache.get(key);
-  let orders = hit && hit.exp > Date.now() ? hit.v : null;
-  if (!orders) {
-    orders = [];
-    const min = months ? '&created_at_min=' + encodeURIComponent(new Date(Date.now() - months * 30.44 * 864e5).toISOString()) : '';
-    for (let page = 1; page <= 40; page++) {
-      let list;
-      try { list = await tn.get(s, `/orders?per_page=200&page=${page}${min}&fields=id,number,payment_status,status,total,created_at,contact_email,contact_name,contact_phone,customer`); }
-      catch (e) { if (e.status === 404) break; throw e; }
-      if (!Array.isArray(list) || !list.length) break;
-      orders.push(...list);
-      if (list.length < 200) break;
-    }
-    topCache.set(key, { v: orders, exp: Date.now() + 15 * 60000 });
-  }
-  const paid = (o) => ['paid', 'authorized'].indexOf(String(o.payment_status || '').toLowerCase()) > -1 && o.status !== 'cancelled';
-  const by = new Map();
-  for (const o of orders.filter(paid)) {
-    const c = o.customer || {};
-    const email = String(o.contact_email || c.email || '').trim().toLowerCase();
-    if (!email) continue;
-    const r = by.get(email) || { email, name: o.contact_name || c.name || '', phone: o.contact_phone || c.phone || '', customerId: c.id || null, orders: 0, total: 0, first: o.created_at, last: o.created_at };
-    r.orders++; r.total += Number(o.total) || 0;
-    if (o.created_at < r.first) r.first = o.created_at;
-    if (o.created_at > r.last) { r.last = o.created_at; r.name = o.contact_name || r.name; r.phone = o.contact_phone || r.phone; }
-    by.set(email, r);
-  }
-  const list = [...by.values()].sort((a, b) => b.total - a.total || b.orders - a.orders);
-  res.json({ months, ordersScanned: orders.length, customers: list.length, top: list.slice(0, Math.min(Number(req.query.limit) || 100, 500)) });
+  const r = await vip.topCustomers(s, months);
+  res.json({ months, ordersScanned: r.ordersScanned, customers: r.list.length, top: r.list.slice(0, Math.min(Number(req.query.limit) || 100, 500)) });
+}));
+const campaignOf = (v) => String(v || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
+admin.post('/stores/:id/vip-gift/prepare', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {}; const campaign = campaignOf(b.campaign); if (!campaign) return res.status(400).json({ error: 'Falta campaign' });
+  try { res.json(await vip.prepare(s, { campaign, limit: Math.min(Number(b.limit) || 50, 300), percent: Number(b.percent) || 15, endDate: b.endDate, prefix: b.prefix || 'GRACIAS', months: Number(b.months) || 0 })); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+}));
+admin.get('/stores/:id/vip-gift/:campaign', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  res.json(req.query.usage ? await vip.usage(s, campaignOf(req.params.campaign)) : { rows: await vip.list(s, campaignOf(req.params.campaign)) });
+}));
+admin.get('/stores/:id/vip-gift/:campaign/preview', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const rows = await vip.list(s, campaignOf(req.params.campaign));
+  const r = rows.find((x) => x.email === String(req.query.email || '').toLowerCase()) || rows[0];
+  if (!r) return res.status(404).send('Sin cupones');
+  res.type('html').send(vip.emailHtml(s, r));
+}));
+admin.post('/stores/:id/vip-gift/:campaign/send', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  res.json(await vip.send(s, campaignOf(req.params.campaign), { email: b.email !== false, whatsapp: b.whatsapp !== false, only: Array.isArray(b.only) ? b.only.map((x) => String(x).toLowerCase()) : undefined }));
+}));
+// Prueba: manda el mail de un cliente de la campaña a otra dirección
+admin.post('/stores/:id/vip-gift/:campaign/test', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const rows = await vip.list(s, campaignOf(req.params.campaign));
+  if (!rows[0] || !req.body || !req.body.to) return res.status(400).json({ error: 'Falta destinatario o cupones' });
+  await require('./messaging').sendEmail(s.id, String(req.body.to), '[Prueba] Te regalamos ' + Math.round(rows[0].percent) + '% OFF 💙', vip.emailHtml(s, rows[0]), 'vip_gift_test');
+  res.json({ ok: true });
 }));
 
 admin.get('/stores/:id/stats', asyncH(async (req, res) => {
