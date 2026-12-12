@@ -1620,9 +1620,32 @@
     if (cfg.position === 'left' && C.popup.launcher) { var st = el('style', { text: '.tw-launch{left:auto;right:16px}' }); document.head.appendChild(st); }
   }
 
+  // Cuenta cada pedido real de "agregar al carrito" a la tienda (el tema lo hace por AJAX, sin "submit"):
+  // página de producto, compra rápida, promos por cantidad, barra fija…
   function trackAddToCart() {
-    if (!isProductPage()) return;
-    document.addEventListener('submit', function (e) { if (e.target === mainForm()) track('add_to_cart', { product: productId() }); }, true);
+    if (window.__twAtcHook) return;
+    window.__twAtcHook = true;
+    var last = 0;
+    function hit(url, method, body) {
+      if (!/\/comprar\/?(\?|$)/.test(String(url || '')) || String(method || 'GET').toUpperCase() !== 'POST') return;
+      if (Date.now() - last < 1500) return; // un clic puede mandar varios pedidos (ej. promo por cantidad)
+      last = Date.now();
+      var pid = '';
+      try { var m = String(body || '').match(/(?:^|&)add_to_cart=(\d+)/); pid = m ? m[1] : ''; } catch (e) {}
+      track('add_to_cart', { product: pid || (isProductPage() ? productId() : '') });
+    }
+    try {
+      var open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function (m, u) { this.__tw = [m, u]; return open.apply(this, arguments); };
+      XMLHttpRequest.prototype.send = function (b) { try { if (this.__tw) hit(this.__tw[1], this.__tw[0], typeof b === 'string' ? b : ''); } catch (e) {} return send.apply(this, arguments); };
+    } catch (e) {}
+    try {
+      if (window.fetch) {
+        var f = window.fetch;
+        window.fetch = function (u, o) { try { hit(typeof u === 'string' ? u : u && u.url, (o && o.method) || (u && u.method), o && typeof o.body === 'string' ? o.body : (o && o.body instanceof URLSearchParams ? o.body.toString() : '')); } catch (e) {} return f.apply(this, arguments); };
+      }
+    } catch (e) {}
+    document.addEventListener('submit', function (e) { var a = e.target && e.target.getAttribute && e.target.getAttribute('action'); if (a && /\/comprar/.test(a)) hit(a, 'POST', ''); }, true);
   }
 
 

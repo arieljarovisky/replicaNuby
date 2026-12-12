@@ -470,6 +470,42 @@ async function previewPending(store, orderId, override) {
   };
 }
 
+/* Recuperación: cada hora se revisa si los clientes contactados pagaron un pedido después del recordatorio.
+   No depende del aviso (webhook) de Tiendanube y solo cuenta pedidos pagados. */
+const lastRecovery = new Map();
+async function checkRecoveries(store, force) {
+  const key = String(store.id), now = Date.now();
+  if (!force && lastRecovery.get(key) && now - lastRecovery.get(key) < 3600000) return null;
+  lastRecovery.set(key, now);
+  let recovered = 0, paid = 0;
+  const { rows } = await query(`SELECT * FROM abandoned_carts WHERE store_id=$1 AND status='sent' AND email IS NOT NULL
+                                 AND sent_at > now() - interval '10 days' ORDER BY sent_at DESC LIMIT 200`, [store.id]);
+  for (const cart of rows) {
+    try {
+      const since = new Date(cart.sent_at).toISOString();
+      const orders = await tn.get(store, `/orders?created_at_min=${encodeURIComponent(since)}&q=${encodeURIComponent(cart.email)}&per_page=20&fields=id,contact_email,customer,payment_status,status,total`);
+      const o = (Array.isArray(orders) ? orders : []).find((x) => {
+        const em = (x.contact_email || (x.customer && x.customer.email) || '').toLowerCase();
+        return em === cart.email.toLowerCase() && isPaid(x) && x.status !== 'cancelled';
+      });
+      if (o) {
+        await query(`UPDATE abandoned_carts SET status='recovered', recovered_order_id=$3, recovered_total=$4, recovered_at=now() WHERE store_id=$1 AND id=$2`,
+          [store.id, cart.id, o.id, Number(o.total) || null]);
+        recovered++;
+      }
+    } catch (e) { /* sigue con el próximo */ }
+  }
+  // Pagos pendientes a los que les escribimos: ¿pagaron?
+  const pend = (await query(`SELECT id FROM pending_orders WHERE store_id=$1 AND status='sent' AND sent_at > now() - interval '10 days' LIMIT 100`, [store.id])).rows;
+  for (const r of pend) {
+    try {
+      const o = await tn.get(store, `/orders/${r.id}?fields=id,payment_status,status`);
+      if (o && isPaid(o)) { await query(`UPDATE pending_orders SET status='paid', paid_at=now() WHERE store_id=$1 AND id=$2`, [store.id, r.id]); paid++; }
+    } catch (e) { /* sigue */ }
+  }
+  return { checked: rows.length, recovered, pendingPaid: paid };
+}
+
 /* Atribución: un pedido nuevo que coincide con un carrito al que le escribimos */
 async function handleOrderCreated(store, orderId) {
   const order = await tn.get(store, `/orders/${orderId}`);
@@ -478,6 +514,7 @@ async function handleOrderCreated(store, orderId) {
   const phone = msg.normalizePhone(order.contact_phone || (order.customer && order.customer.phone), '54');
   const total = Number(order.total) || null;
   if (!email && !phone) return;
+  if (!isPaid(order)) return; // se cuenta cuando esté pagado (lo toma la revisión de cada hora)
   const { rows } = await query(
     `SELECT id, email, phone FROM abandoned_carts WHERE store_id=$1 AND status='sent'
        AND sent_at > now() - interval '7 days' ORDER BY sent_at DESC`, [store.id]);
@@ -572,6 +609,7 @@ async function tick() {
     for (const s of stores) {
       try { await syncAbandoned(s); } catch (e) { console.warn('abandoned', s.id, e.message); }
       try { await syncPendingOrders(s); } catch (e) { console.warn('pending-pay', s.id, e.message); }
+      try { await checkRecoveries(s); } catch (e) { console.warn('recovery', s.id, e.message); }
       try { await restockSweep(s); } catch (e) { console.warn('restock', s.id, e.message); }
     }
     // Limpieza: eventos de más de 13 meses
@@ -585,4 +623,4 @@ function start() {
   setInterval(tick, minutes * 60000);
 }
 
-module.exports = { start, tick, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };
+module.exports = { start, tick, checkRecoveries, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };

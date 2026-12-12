@@ -695,6 +695,7 @@ admin.post('/stores/:id/run-jobs', asyncH(async (req, res) => {
   const out = {};
   try { out.abandoned = await jobs.syncAbandoned(s); } catch (e) { out.abandonedError = e.message; }
   try { out.pendingPay = await jobs.syncPendingOrders(s); } catch (e) { out.pendingPayError = e.message; }
+  try { out.recovery = await jobs.checkRecoveries(s, true); } catch (e) { out.recoveryError = e.message; }
   try { out.restockNotified = await jobs.restockSweep(s); } catch (e) { out.restockError = e.message; }
   res.json(out);
 }));
