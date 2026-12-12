@@ -2189,17 +2189,15 @@
     if (cfg.compactHeader) css.push('@media (max-width:768px){.tw-hdr-compact .js-search-container{max-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;opacity:0;transition:max-height .2s,opacity .2s}.js-search-container{transition:max-height .2s,opacity .2s;max-height:80px}}');
     var st = document.createElement('style'); st.textContent = css.join('\n'); document.head.appendChild(st);
     if (cfg.compactHeader) {
-      var lastY = scrollY, on = false;
+      // Se esconde el buscador al bajar y vuelve al subir. Pide 40 px en una dirección para no reaccionar
+      // al pequeño salto que hace el navegador cuando la fila se esconde.
+      var ref = scrollY, on = false;
       addEventListener('scroll', function () {
         if (innerWidth > 768) return;
-        var y = scrollY, down = y > lastY + 4, up = y < lastY - 4;
-        // Se esconde el buscador al bajar y vuelve al subir (o al llegar arriba)
-        if ((down && y > 140) !== on && (down || up || y < 60)) {
-          on = down && y > 140;
-          document.documentElement.classList.toggle('tw-hdr-compact', on);
-        }
-        if (y < 60 && on) { on = false; document.documentElement.classList.remove('tw-hdr-compact'); }
-        lastY = y;
+        var y = scrollY;
+        if (y < 80) { if (on) { on = false; document.documentElement.classList.remove('tw-hdr-compact'); } ref = y; return; }
+        if (on) { if (y > ref) ref = y; else if (ref - y > 40) { on = false; ref = y; document.documentElement.classList.remove('tw-hdr-compact'); } }
+        else { if (y < ref) ref = y; else if (y - ref > 40) { on = true; ref = y; document.documentElement.classList.add('tw-hdr-compact'); } }
       }, { passive: true });
     }
   }
