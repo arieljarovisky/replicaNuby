@@ -1140,19 +1140,34 @@
 
   function normSize(x) { return String(x || '').toUpperCase().replace(/\s+/g, '').replace(/^TALLE/, ''); }
   // Elige el talle en los selectores del producto (los de la promo por cantidad o los del tema)
+  function sizeAlias(size) { return String(size.s).split('/').map(normSize).concat((size.aka || []).map(normSize)).concat([normSize(size.s)]); }
+  // Variantes del producto con ese talle, y cuáles tienen stock
+  function sizeVariants(size) {
+    var alias = sizeAlias(size), vs = (LS().variants || []).filter(function (v) {
+      return [v.option0, v.option1, v.option2].some(function (o) { return o != null && alias.indexOf(normSize(o)) > -1; });
+    });
+    var avail = vs.filter(function (v) { return v.available !== false && (v.stock == null || Number(v.stock) > 0); });
+    return { all: vs, avail: avail };
+  }
+  function clean(t) { return String(t || '').replace(/\(sin stock\)/i, '').trim().toLowerCase(); }
+  // Elige el talle (y, si hace falta, un color con stock) en los selectores del producto
   function chooseSize(size) {
-    var alias = String(size.s).split('/').map(normSize).concat((size.aka || []).map(normSize)).concat([normSize(size.s)]);
-    var hit = function (t) { return alias.indexOf(normSize(t)) > -1; };
+    var alias = sizeAlias(size), sv = sizeVariants(size);
+    var selects = $$('.tw-bd-opt.on select').concat($$('form.js-product-form select'));
+    var current = selects.map(function (sel) { return clean(sel.value); });
+    // Preferimos un variante con stock que mantenga el color que ya eligió
+    var pick = sv.avail.filter(function (v) { return [v.option0, v.option1, v.option2].some(function (o) { return o && current.indexOf(clean(o)) > -1 && alias.indexOf(normSize(o)) < 0; }); })[0] || sv.avail[0] || null;
+    var want = pick ? [pick.option0, pick.option1, pick.option2].filter(function (o) { return o != null; }).map(clean) : [];
     var done = false;
-    // Cualquier selector que tenga ese talle entre sus opciones (los colores nunca coinciden con P/M/G/GG…)
-    $$('.tw-bd select, form.js-product-form select').forEach(function (sel) {
-      var opt = [].slice.call(sel.options).filter(function (o) { return hit(o.value) || hit(o.textContent); })[0];
-      if (!opt) return;
-      if (sel.value !== opt.value) { sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
-      done = true;
+    selects.forEach(function (sel) {
+      var opts = [].slice.call(sel.options);
+      var opt = opts.filter(function (o) { return alias.indexOf(normSize(o.value)) > -1 || alias.indexOf(normSize(clean(o.textContent))) > -1; })[0];
+      if (opt) { done = true; }
+      else if (want.length) opt = opts.filter(function (o) { return want.indexOf(clean(o.value)) > -1 || want.indexOf(clean(o.textContent)) > -1; })[0];
+      if (opt && sel.value !== opt.value) { sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
     });
     if (!done) $$('form.js-product-form .js-variant-button, form.js-product-form [data-option]').some(function (b) {
-      if (hit(b.getAttribute('data-option')) || hit(b.textContent)) { b.click(); done = true; return true; }
+      if (alias.indexOf(normSize(b.getAttribute('data-option'))) > -1 || alias.indexOf(normSize(b.textContent)) > -1) { b.click(); done = true; return true; }
     });
     return done;
   }
@@ -1179,13 +1194,16 @@
         }
         idx = Math.max(idx, Math.min(i, fit.sizes.length - 1));
       });
-      var size = fit.sizes[idx];
-      emit('fit_finder', { chart: key, size: size.s });
+      var size = fit.sizes[idx], sv = sizeVariants(size);
+      var noStock = sv.all.length > 0 && sv.avail.length === 0, missing = (LS().variants || []).length > 0 && sv.all.length === 0;
+      emit('fit_finder', { chart: key, size: size.s, stock: noStock ? 0 : 1 });
       res.innerHTML = '<div class="tw-fit-ok"><span>Tu talle es</span><b>' + esc(size.s) + '</b></div>' +
         (outHigh ? '<p class="tw-fit-warn">Tus medidas superan la tabla: te recomendamos consultarnos por WhatsApp antes de comprar.</p>' : outLow ? '<p class="tw-fit-warn">Tus medidas están por debajo de la tabla: es el talle más chico que tenemos.</p>' : '') +
+        (noStock ? '<p class="tw-fit-warn">Ahora no tenemos talle ' + esc(size.s) + ' de este producto. Elegilo y te avisamos cuando vuelva.</p>' : '') +
+        (missing ? '<p class="tw-fit-warn">Este producto no viene en talle ' + esc(size.s) + '. Escribinos por WhatsApp y te ayudamos a elegir.</p>' : '') +
         (fit.tip ? '<p class="tw-fit-tip">' + esc(fit.tip) + '</p>' : '') +
-        '<button type="button" class="tw-btn tw-fit-pick">Elegir talle ' + esc(size.s) + '</button>';
-      $('.tw-fit-pick', res).onclick = function () {
+        (missing ? '' : '<button type="button" class="tw-btn tw-fit-pick">' + (noStock ? 'Elegir talle ' + esc(size.s) + ' y pedir aviso' : 'Elegir talle ' + esc(size.s)) + '</button>');
+      if ($('.tw-fit-pick', res)) $('.tw-fit-pick', res).onclick = function () {
         if (!chooseSize(size)) { res.insertAdjacentHTML('beforeend', '<p class="tw-fit-tip">Elegí el talle <b>' + esc(size.s) + '</b> en las opciones del producto.</p>'); return; }
         m.close();
         // Llevamos al cliente a las opciones, con el talle ya elegido
