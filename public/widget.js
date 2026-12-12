@@ -1153,7 +1153,9 @@
   // Elige el talle (y, si hace falta, un color con stock) en los selectores del producto
   function chooseSize(size) {
     var alias = sizeAlias(size), sv = sizeVariants(size);
-    var selects = $$('.tw-bd-opt.on select').concat($$('form.js-product-form select'));
+    // Solo el producto principal: la promo por cantidad y el formulario de compra (no los productos relacionados)
+    var f = mainForm();
+    var selects = $$('.tw-bd-opt.on select').concat(f ? $$(S.variantSelects, f).filter(function (x) { return !x.closest('.tw-bd'); }) : []);
     var current = selects.map(function (sel) { return clean(sel.value); });
     // Preferimos un variante con stock que mantenga el color que ya eligió
     var pick = sv.avail.filter(function (v) { return [v.option0, v.option1, v.option2].some(function (o) { return o && current.indexOf(clean(o)) > -1 && alias.indexOf(normSize(o)) < 0; }); })[0] || sv.avail[0] || null;
@@ -1166,7 +1168,7 @@
       else if (want.length) opt = opts.filter(function (o) { return want.indexOf(clean(o.value)) > -1 || want.indexOf(clean(o.textContent)) > -1; })[0];
       if (opt && sel.value !== opt.value) { sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
     });
-    if (!done) $$('form.js-product-form .js-variant-button, form.js-product-form [data-option]').some(function (b) {
+    if (!done && f) $$('.js-variant-button, [data-option]', f).some(function (b) {
       if (alias.indexOf(normSize(b.getAttribute('data-option'))) > -1 || alias.indexOf(normSize(b.textContent)) > -1) { b.click(); done = true; return true; }
     });
     return done;
