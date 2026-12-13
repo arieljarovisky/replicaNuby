@@ -1098,6 +1098,92 @@ admin.get('/stores/:id/messages', asyncH(async (req, res) => {
 app.use('/admin/api', admin);
 
 /* ------------------------------------------------------------------ */
+/* Campañas de email y WhatsApp                                        */
+/* ------------------------------------------------------------------ */
+const camp = require('./campaigns');
+const campId = (req, res) => { if (!/^\d{1,9}$/.test(req.params.cid)) { res.status(400).json({ error: 'Campaña inválida' }); return null; } return Number(req.params.cid); };
+const campErr = (res, e) => res.status(e.status || 400).json({ error: e.message });
+admin.get('/stores/:id/campaigns', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  res.json({ campaigns: await camp.list(s), email: msg.emailConfigured(), whatsapp: msg.whatsappConfigured() });
+}));
+admin.post('/stores/:id/campaigns', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  if (b.copyOf) {
+    const src = await camp.get(s, Number(b.copyOf));
+    if (!src) return res.status(404).json({ error: 'No existe la campaña' });
+    const data = JSON.parse(JSON.stringify(src.data || {})); delete data.error; if (data.wa) delete data.wa.template;
+    return res.json(await camp.create(s, src.name + ' (copia)', data));
+  }
+  res.json(await camp.create(s, b.name, b.data || {}));
+}));
+admin.post('/stores/:id/campaigns/audience', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  try { res.json(await camp.audienceSummary(s, (req.body || {}).audience)); } catch (e) { campErr(res, e); }
+}));
+admin.post('/stores/:id/campaigns/preview', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const c = { id: 0, name: (req.body || {}).name || 'campaña', data: (req.body || {}).data || {} };
+  const r = { name: 'Ana', email: 'ana@ejemplo.com' };
+  res.json({ subject: camp.emailSubject(c, r), html: camp.emailHtml(s, c, r, '#'), wa: camp.waPreviewText(c, r) });
+}));
+admin.get('/stores/:id/campaigns/:cid', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  const c = await camp.get(s, id); if (!c) return res.status(404).json({ error: 'No existe la campaña' });
+  res.json({ campaign: c, results: await camp.results(s, id) });
+}));
+admin.put('/stores/:id/campaigns/:cid', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  try { res.json(await camp.update(s, id, (req.body || {}).name, (req.body || {}).data)); } catch (e) { campErr(res, e); }
+}));
+admin.delete('/stores/:id/campaigns/:cid', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  try { await camp.remove(s, id); res.json({ ok: true }); } catch (e) { campErr(res, e); }
+}));
+admin.post('/stores/:id/campaigns/:cid/wa-template', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  const c = await camp.get(s, id); if (!c) return res.status(404).json({ error: 'No existe la campaña' });
+  try { res.json(await camp.submitWaTemplate(s, c)); } catch (e) { campErr(res, e); }
+}));
+admin.get('/stores/:id/campaigns/:cid/wa-template', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  const c = await camp.get(s, id); if (!c) return res.status(404).json({ error: 'No existe la campaña' });
+  try { res.json(await camp.waTemplateStatus(s, c)); } catch (e) { campErr(res, e); }
+}));
+admin.post('/stores/:id/campaigns/:cid/test', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  const c = await camp.get(s, id); if (!c) return res.status(404).json({ error: 'No existe la campaña' });
+  try { res.json({ sent: await camp.sendTest(s, c, req.body || {}) }); } catch (e) { campErr(res, e); }
+}));
+admin.post('/stores/:id/campaigns/:cid/send', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  try { res.json(await camp.schedule(s, id, (req.body || {}).sendAt || null, baseUrl(req))); } catch (e) { campErr(res, e); }
+}));
+admin.post('/stores/:id/campaigns/:cid/cancel', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  res.json(await camp.cancel(s, id));
+}));
+admin.post('/stores/:id/campaigns/:cid/resume', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  res.json(await camp.resume(s, id));
+}));
+admin.get('/stores/:id/campaigns/:cid/sales', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return; const id = campId(req, res); if (!id) return;
+  const c = await camp.get(s, id); if (!c) return res.status(404).json({ error: 'No existe la campaña' });
+  try { res.json(await camp.couponSales(s, c)); } catch (e) { campErr(res, e); }
+}));
+// Baja de emails de campañas (link al pie del email y botón "Desuscribirse" de Gmail)
+const unsubPage = (ok) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Baja</title><div style="font-family:Arial,sans-serif;max-width:440px;margin:80px auto;padding:0 20px;text-align:center;color:#222"><h2>${ok ? 'Listo, no vas a recibir más emails de promociones' : 'El link no es válido'}</h2><p style="color:#666">${ok ? 'Si fue un error, escribinos y te volvemos a sumar.' : 'Probá de nuevo desde el último email que te llegó.'}</p></div>`;
+app.get('/baja/:store/:token', rateLimit(30), asyncH(async (req, res) => {
+  res.type('html').send(unsubPage(await camp.unsubscribe(req.params.store, req.query.e, req.params.token, req.query.c)));
+}));
+app.post('/baja/:store/:token', rateLimit(30), asyncH(async (req, res) => {
+  const ok = await camp.unsubscribe(req.params.store, req.query.e, req.params.token, req.query.c);
+  res.status(ok ? 200 : 400).type('html').send(unsubPage(ok));
+}));
+
+/* ------------------------------------------------------------------ */
 /* Archivos multimedia (videos e imágenes de los widgets)              */
 /* ------------------------------------------------------------------ */
 const MEDIA_DIR = process.env.MEDIA_DIR || (fs.existsSync('/data') ? '/data/media' : path.join(__dirname, '..', 'media'));
@@ -1131,7 +1217,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Error interno', detail: process.env.NODE_ENV === 'production' ? undefined : err.message });
 });
 
-migrate().then(() => reviews.migrate()).then(() => rr.migrate()).then(() => {
+migrate().then(() => reviews.migrate()).then(() => rr.migrate()).then(() => camp.migrate()).then(() => {
   app.listen(PORT, () => console.log(`NubeBoost escuchando en :${PORT}`));
-  if (process.env.DISABLE_JOBS !== '1') jobs.start();
+  if (process.env.DISABLE_JOBS !== '1') { jobs.start(); camp.start(); }
 }).catch((e) => { console.error('Error de migración', e); process.exit(1); });

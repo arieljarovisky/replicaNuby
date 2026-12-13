@@ -161,6 +161,19 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
 .bulk-bar .bulk-acts{display:none}.bulk-bar.active .bulk-acts{display:flex;align-items:center}.bulk-bar.active .bulk-sum{display:none}.bulk-sum{margin-left:auto}
 .bulk-bar.active{background:#eef2ff}
 .pv-send{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px 20px;border-top:1px solid #eee}.pv-send .muted{flex-basis:100%;font-size:13px}.pv-send .btn:first-of-type{margin-left:auto}
+.camp-empty{text-align:center;padding:40px 24px}.camp-empty .ce-ic{font-size:40px}.camp-empty p{max-width:520px;margin:8px auto 0;line-height:1.5}
+.camp-name{font-weight:700;color:var(--ink);text-decoration:none}.camp-name:hover{text-decoration:underline}
+.camp-title{font-size:20px;font-weight:700;border-color:transparent;background:transparent;padding:6px 8px;margin-left:-8px;flex:1;min-width:200px}.camp-title:hover{border-color:var(--line);background:#fff}
+.camp-saved{font-size:12px}
+.camp-prev{min-height:300px}.camp-pv-body{background:#f4f3ef}.camp-mail{width:100%;height:620px;border:0;display:block;background:#f4f3ef}
+.aud-list{display:flex;flex-direction:column;gap:14px}
+.camp-sw{align-items:flex-start;font-weight:600}.camp-sw span small{display:block;font-weight:400;font-size:12px;margin-top:2px}
+.aud-opts{margin:-4px 0 2px 50px;padding:12px;background:var(--soft);border:1px solid var(--line);border-radius:10px}
+.aud-count{margin-top:16px;padding:14px 16px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;min-height:50px}
+.ac-big{font-size:15px}.ac-big b{font-size:26px;margin-right:4px}.ac-row{display:flex;gap:18px;flex-wrap:wrap;margin:4px 0;font-size:13px}.ac-will{margin-top:8px;font-size:13px}
+.wa-status .ws{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line);font-size:13px;line-height:1.45}
+.wa-status .ws>div{flex:1;min-width:220px}.wa-status .ws.ok{background:#f0fdf4;border-color:#bbf7d0}.wa-status .ws.warn{background:#fffbeb;border-color:#fde68a}.wa-status .ws.bad{background:#fef2f2;border-color:#fecaca}
+.send-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 @media(max-width:860px){.cart-tbl table thead{display:none}.cart-tbl table,.cart-tbl tbody,.cart-tbl tr,.cart-tbl td{display:block}.cart-tbl tr{position:relative;padding:12px 14px 12px 44px;border-bottom:1px solid var(--line)}.cart-tbl td{border:0;padding:2px 0}.cart-tbl td:first-child{position:absolute;left:14px;top:14px;padding:0}.cart-tbl td.num{text-align:left}.c-act{text-align:left;padding-top:8px!important}.auto-row{flex-wrap:wrap}}
 </style>
 </head>
@@ -177,6 +190,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       <a href="#/leads" data-v="leads"><span>✉️</span>Leads y cupones</a>
       <a href="#/restock" data-v="restock"><span>🔔</span>Avisos de stock</a>
       <a href="#/carts" data-v="carts"><span>🛒</span>Carritos abandonados</a>
+      <a href="#/campaigns" data-v="campaigns"><span>📣</span>Campañas</a>
       <a href="#/setup" data-v="setup"><span>⚙️</span>Instalación</a>
     </nav>
     <form method="post" action="/admin/logout"><button>Cerrar sesión</button></form>
@@ -1513,6 +1527,342 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     }
   };
 
+  // ---------- Campañas ----------
+  var CAMP_ST = { draft: ['', 'Borrador'], scheduled: ['warn', 'Programada'], sending: ['blue', 'Enviando'], sent: ['ok', 'Enviada'], stopped: ['warn', 'Pausada'], failed: ['bad', 'No se pudo enviar'] };
+  function campDefaults(store) {
+    var url = (state.detected && state.detected.origin) || (store && store.domain ? 'https://' + store.domain : '');
+    return {
+      audience: { buyers: { on: true, mode: 'all', days: 90, minOrders: 1 }, leads: { on: true }, carts: { on: false } },
+      channels: { email: true, whatsapp: false },
+      email: { subject: '{name}, tenemos algo para vos', title: 'Nueva temporada', text: 'Hola {name},\n\nYa llegaron los nuevos modelos. Entrá a verlos antes de que se agoten los talles.', button: 'Ver la tienda', url: url, color: '#222222', coupon: '', image: '' },
+      wa: { mode: 'new', text: '¡Hola {name}! 👋 Ya llegaron los nuevos modelos de la temporada. Entrá a verlos antes de que se agoten los talles.', button: 'Ver la tienda', url: url, footer: '' }
+    };
+  }
+  function campChannels(c) { var ch = (c.data && c.data.channels) || c.channels || {}; return [ch.email && '✉️ Email', ch.whatsapp && '💬 WhatsApp'].filter(Boolean).join(' + ') || '—'; }
+  function dtLong(x) { return x ? new Date(x).toLocaleString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'; }
+
+  views.campaigns = function () {
+    if (!state.store) return noStore();
+    view.innerHTML = '';
+    view.appendChild(h('div', { 'class': 'row', style: 'align-items:flex-start' }, [
+      h('div', { style: 'flex:1' }, [h('h1', { text: 'Campañas' }), h('p', { 'class': 'sub', text: 'Mandá promociones y novedades por email y WhatsApp a tus clientes y suscriptos.' })]),
+      h('button', { 'class': 'btn', type: 'button', text: '+ Nueva campaña', onclick: function (e) {
+        e.target.disabled = true;
+        api('/stores/' + state.store.id + '/campaigns', { method: 'POST', body: { name: 'Campaña ' + new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }), data: campDefaults(state.store) } })
+          .then(function (c) { location.hash = '#/campaign/' + c.id; }, function (x) { toast(x.message); e.target.disabled = false; });
+      } })]));
+    var box = h('div', { html: '<div class="card"><div class="empty">Cargando…</div></div>' });
+    view.appendChild(box);
+    api('/stores/' + state.store.id + '/campaigns').then(function (r) {
+      box.innerHTML = '';
+      var warn = [];
+      if (!r.email) warn.push('el email (faltan SMTP_HOST, SMTP_USER y SMTP_PASS)');
+      if (!r.whatsapp) warn.push('WhatsApp (faltan WA_TOKEN y WA_PHONE_NUMBER_ID)');
+      if (warn.length) box.appendChild(h('div', { 'class': 'card', html: '<span class="tag warn">Falta configurar</span> Todavía no está conectado ' + warn.join(' ni ') + ' en Railway.' }));
+      if (!r.campaigns.length) {
+        box.appendChild(h('div', { 'class': 'card camp-empty' }, [
+          h('div', { 'class': 'ce-ic', text: '📣' }), h('h2', { text: 'Todavía no mandaste campañas' }),
+          h('p', { 'class': 'muted', text: 'Una campaña es un mensaje que le llega a muchos clientes a la vez: un lanzamiento, una promo, un cupón de Hot Sale. Elegís a quién, escribís el mensaje, te mandás una prueba y la enviás o la programás.' })]));
+        return;
+      }
+      var t = h('div', { 'class': 'card tbl cart-tbl' });
+      t.innerHTML = '<table><thead><tr><th>Campaña</th><th>Estado</th><th>Por dónde</th><th class="num">Enviados</th><th></th></tr></thead><tbody>' + r.campaigns.map(function (c) {
+        var st = CAMP_ST[c.status] || ['', c.status];
+        var when = c.status === 'scheduled' ? 'Sale el ' + dtLong(c.send_at) : c.started_at ? 'Enviada el ' + dtLong(c.started_at) : 'Creada ' + ago(c.created_at);
+        var sent = c.status === 'draft' || c.status === 'scheduled' ? '<span class="muted">—</span>' : '<b>' + (c.done || 0) + '</b> de ' + (c.total || 0) + '<div class="c-sub">' + [c.email_sent ? c.email_sent + ' emails' : '', c.wa_sent ? c.wa_sent + ' WhatsApp' : '', c.failed ? c.failed + ' con error' : ''].filter(Boolean).join(' · ') + '</div>';
+        return '<tr><td><a href="#/campaign/' + c.id + '" class="camp-name">' + esc(c.name) + '</a><div class="c-sub">' + esc(when) + '</div></td><td><span class="tag ' + st[0] + '">' + st[1] + '</span></td><td>' + campChannels(c) + '</td><td class="num">' + sent + '</td>' +
+          '<td class="c-act"><button type="button" class="btn ghost small" data-dup="' + c.id + '">Duplicar</button> ' + (c.status === 'sending' ? '' : '<button type="button" class="btn ghost small" data-del="' + c.id + '" title="Borrar">🗑</button>') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+      box.appendChild(t);
+      t.querySelectorAll('[data-dup]').forEach(function (b) { b.onclick = function () { api('/stores/' + state.store.id + '/campaigns', { method: 'POST', body: { copyOf: b.getAttribute('data-dup') } }).then(function (c) { location.hash = '#/campaign/' + c.id; }, function (e) { toast(e.message); }); }; });
+      t.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { if (!confirm('¿Borrar esta campaña? No se puede deshacer.')) return; api('/stores/' + state.store.id + '/campaigns/' + b.getAttribute('data-del'), { method: 'DELETE' }).then(function () { toast('Campaña borrada'); views.campaigns(); }, function (e) { toast(e.message); }); }; });
+    }, function (e) { box.innerHTML = '<div class="card pv-warn">' + esc(e.message) + '</div>'; });
+  };
+
+  function campaignEditor(id) {
+    if (!state.store) return noStore();
+    clearTimeout(state.campPoll);
+    view.innerHTML = '<div class="card"><div class="empty">Cargando campaña…</div></div>';
+    var base = '/stores/' + state.store.id + '/campaigns/' + id;
+    api(base).then(function (r) {
+      var c = r.campaign;
+      if (['sending', 'sent', 'stopped', 'failed'].indexOf(c.status) > -1) return campaignResults(c, r.results);
+      if (c.status === 'scheduled' && new Date(c.send_at).getTime() <= Date.now() + 60000) {
+        view.innerHTML = '';
+        view.appendChild(head(c));
+        view.appendChild(h('div', { 'class': 'card' }, [h('b', { text: (c.data && c.data.channels && c.data.channels.whatsapp && c.data.wa.mode !== 'existing' && (!c.data.wa.template || c.data.wa.template.status !== 'APPROVED')) ? '⏳ Esperando que Meta apruebe el WhatsApp. Sale apenas lo aprueben.' : '🚀 Preparando el envío…' }),
+          h('p', { 'class': 'muted', style: 'margin:6px 0 0', text: 'Podés cerrar esta página: el envío sigue solo.' }),
+          h('div', { style: 'margin-top:12px' }, [h('button', { 'class': 'btn ghost small', type: 'button', text: 'Cancelar', onclick: function () { api(base + '/cancel', { method: 'POST' }).then(function () { campaignEditor(id); }); } })])]));
+        state.campPoll = setTimeout(function () { if (location.hash === '#/campaign/' + id) campaignEditor(id); }, 3000);
+        return;
+      }
+      drawEditor(c);
+    }, function (e) { view.innerHTML = '<div class="card pv-warn">' + esc(e.message) + '</div>'; });
+
+    function head(c) {
+      var st = CAMP_ST[c.status] || ['', c.status];
+      return h('div', {}, [h('button', { 'class': 'back', type: 'button', text: '← Todas las campañas', onclick: function () { location.hash = '#/campaigns'; } }),
+        h('div', { 'class': 'row', style: 'margin-bottom:6px' }, [h('h1', { text: c.name, style: 'margin:0' }), h('span', { 'class': 'tag ' + st[0], text: st[1] })])]);
+    }
+
+    function drawEditor(c) {
+      var d = c.data = Object.assign(campDefaults(state.store), c.data || {});
+      ['audience', 'channels', 'email', 'wa'].forEach(function (k) { d[k] = Object.assign(campDefaults(state.store)[k], d[k] || {}); });
+      ['buyers', 'leads', 'carts'].forEach(function (k) { d.audience[k] = Object.assign(campDefaults(state.store).audience[k], d.audience[k] || {}); });
+      view.innerHTML = '';
+      var top = h('div');
+      view.appendChild(top);
+      var nameIn = h('input', { 'class': 'camp-title', value: c.name, placeholder: 'Nombre de la campaña (solo lo ves vos)', oninput: function () { c.name = nameIn.value; save(); } });
+      top.appendChild(h('button', { 'class': 'back', type: 'button', text: '← Todas las campañas', onclick: function () { location.hash = '#/campaigns'; } }));
+      var saved = h('span', { 'class': 'muted camp-saved', text: 'Se guarda solo' });
+      top.appendChild(h('div', { 'class': 'row', style: 'margin-bottom:16px' }, [nameIn, saved]));
+      if (c.status === 'scheduled') top.appendChild(h('div', { 'class': 'card auto-card on' }, [h('div', { 'class': 'auto-row' }, [h('div', { 'class': 'auto-txt' }, [
+        h('b', { text: '⏰ Programada para el ' + dtLong(c.send_at) }),
+        h('p', { text: d.channels.whatsapp && d.wa.mode !== 'existing' ? 'Si a esa hora Meta todavía no aprobó el WhatsApp, sale apenas lo apruebe.' : 'Sale sola a esa hora. Podés seguir cambiando el mensaje hasta entonces.' })]),
+        h('button', { 'class': 'btn ghost small', type: 'button', text: 'Cancelar programación', onclick: function () { api(base + '/cancel', { method: 'POST' }).then(function () { toast('Programación cancelada'); campaignEditor(id); }); } })])]));
+
+      var grid = h('div', { 'class': 'ed' });
+      var left = h('div'), prev = h('div', { 'class': 'prev camp-prev' });
+      grid.appendChild(left); grid.appendChild(prev);
+      view.appendChild(grid);
+
+      var timer, saving;
+      function save() {
+        saved.textContent = 'Guardando…';
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          saving = api(base, { method: 'PUT', body: { name: c.name, data: d } }).then(function (x) { c.data.wa.template = x.data.wa && x.data.wa.template; saved.textContent = 'Guardado ✓'; drawWaStatus(); }, function (e) { saved.textContent = 'No se pudo guardar'; toast(e.message); });
+        }, 600);
+        refreshPreview();
+      }
+      function flush() { if (saved.textContent === 'Guardando…') { clearTimeout(timer); return api(base, { method: 'PUT', body: { name: c.name, data: d } }).then(function () { saved.textContent = 'Guardado ✓'; }); } return Promise.resolve(saving); }
+      function sec(n, title, desc, kids) { return h('div', { 'class': 'sec' }, [h('h3', {}, [h('span', { 'class': 'sec-n', text: n }), title]), desc ? h('p', { 'class': 'muted', text: desc }) : null].concat(kids)); }
+      function sw(label, get, set, sub) {
+        return h('label', { 'class': 'sw camp-sw' }, [h('input', { type: 'checkbox', checked: !!get(), onchange: function (e) { set(e.target.checked); save(); draw(); } }), h('i'), h('span', {}, [label, sub ? h('small', { 'class': 'muted', text: sub }) : null])]);
+      }
+      function inp(label, obj, key, o) {
+        o = o || {};
+        var el = o.area ? h('textarea', { value: obj[key] || '', rows: o.rows || 5, placeholder: o.ph || null }) : h('input', { type: o.type || 'text', value: obj[key] == null ? '' : obj[key], placeholder: o.ph || null });
+        el.addEventListener('input', function () { obj[key] = o.type === 'number' ? Number(el.value || 0) : el.value; save(); if (o.after) o.after(); });
+        return h('div', { 'class': 'f' + (o.full ? ' full' : '') }, [label ? h('label', { text: label }) : null, el, o.help ? h('span', { 'class': 'help', text: o.help }) : null]);
+      }
+
+      var countBox = h('div', { 'class': 'aud-count' });
+      var countTimer;
+      function countAudience() {
+        clearTimeout(countTimer);
+        countBox.innerHTML = '<span class="muted">Calculando a cuántas personas le llega…' + (d.audience.buyers.on ? ' La primera vez tarda un poco porque lee todos tus pedidos.' : '') + '</span>';
+        countTimer = setTimeout(function () {
+          api('/stores/' + state.store.id + '/campaigns/audience', { method: 'POST', body: { audience: d.audience } }).then(function (a) {
+            state.campAud = a;
+            var ch = d.channels, reach = (ch.email ? a.email : 0), waReach = ch.whatsapp ? a.whatsapp : 0;
+            countBox.innerHTML = '<div class="ac-big"><b>' + a.total.toLocaleString('es-AR') + '</b> personas</div>' +
+              '<div class="ac-row"><span>✉️ ' + a.email.toLocaleString('es-AR') + ' con email</span><span>💬 ' + a.whatsapp.toLocaleString('es-AR') + ' con WhatsApp</span></div>' +
+              (a.sample.length ? '<div class="c-sub">Por ejemplo: ' + a.sample.map(esc).join(', ') + '</div>' : '') +
+              (a.unsubscribed ? '<div class="c-sub">' + a.unsubscribed + ' no reciben emails porque se dieron de baja.</div>' : '') +
+              (!reach && !waReach ? '' : '<div class="ac-will">Con lo que elegiste le llega a <b>' + [ch.email ? reach.toLocaleString('es-AR') + ' por email' : '', ch.whatsapp ? waReach.toLocaleString('es-AR') + ' por WhatsApp' : ''].filter(Boolean).join(' y ') + '</b>.</div>');
+          }, function (e) { countBox.innerHTML = '<div class="pv-warn">' + esc(e.message) + '</div>'; });
+        }, 500);
+      }
+
+      var waStatusBox = h('div', { 'class': 'wa-status' });
+      function drawWaStatus(check) {
+        if (!d.channels.whatsapp || d.wa.mode === 'existing') { waStatusBox.innerHTML = ''; return; }
+        var t = d.wa.template;
+        var render = function (s) {
+          waStatusBox.innerHTML = '';
+          var row = function (cls, txt, btn) { waStatusBox.appendChild(h('div', { 'class': 'ws ' + cls }, [h('div', { html: txt }), btn])); };
+          var submit = h('button', { 'class': 'btn small', type: 'button', text: t && t.name ? 'Mandar de nuevo a Meta' : 'Mandar a aprobar a Meta', onclick: function () {
+            submit.disabled = true; submit.textContent = 'Mandando…';
+            flush().then(function () { return api(base + '/wa-template', { method: 'POST' }); }).then(function (tp) { d.wa.template = tp; toast('Enviado a Meta para revisión'); drawWaStatus(true); }, function (e) { toast(e.message); submit.disabled = false; submit.textContent = 'Mandar a aprobar a Meta'; });
+          } });
+          if (!t || !t.name) return row('', '<b>Paso obligatorio:</b> WhatsApp exige que Meta apruebe cada mensaje promocional antes de enviarlo. Suele tardar entre unos minutos y 24 h.', submit);
+          var src = t.src, changed = src && (src.text !== (d.wa.text || '') || src.footer !== (d.wa.footer || '') || src.button !== (d.wa.button || '') || src.url !== (d.wa.url || ''));
+          if ((s && s.outdated) || changed) return row('warn', '<b>Cambiaste el texto</b> después de mandarlo a Meta. Hay que mandarlo de nuevo para que lo aprueben.', submit);
+          var status = (s && s.status) || t.status;
+          var again = h('button', { 'class': 'btn ghost small', type: 'button', text: 'Revisar estado', onclick: function () { drawWaStatus(true); } });
+          if (status === 'APPROVED') return row('ok', '✅ <b>Meta aprobó el mensaje.</b> Ya se puede enviar.', null);
+          if (status === 'REJECTED') return row('bad', '❌ <b>Meta rechazó el mensaje</b>' + (s && s.reason ? ' (' + esc(s.reason) + ')' : '') + '. Cambiá el texto (evitá promesas exageradas o datos sensibles) y mandalo de nuevo.', submit);
+          row('warn', '⏳ <b>En revisión en Meta.</b> Podés programar la campaña igual: sale apenas lo aprueben.', again);
+        };
+        if (check && t && t.name) { waStatusBox.innerHTML = '<span class="muted">Consultando a Meta…</span>'; api(base + '/wa-template').then(function (s) { if (s.status) d.wa.template.status = s.status; render(s); }, function (e) { render(null); toast(e.message); }); }
+        else render(null);
+      }
+
+      // Vista previa
+      var pvMode = d.channels.email ? 'email' : 'wa', pvTimer;
+      function refreshPreview() {
+        clearTimeout(pvTimer);
+        pvTimer = setTimeout(function () {
+          if (!d.channels.email && pvMode === 'email') pvMode = 'wa';
+          if (!d.channels.whatsapp && pvMode === 'wa') pvMode = 'email';
+          prev.innerHTML = '';
+          var bar = h('div', { 'class': 'prev-bar' }, [h('b', { text: 'Así le llega' })]);
+          var seg = h('div', { 'class': 'seg' });
+          [['email', '✉️ Email', d.channels.email], ['wa', '💬 WhatsApp', d.channels.whatsapp]].forEach(function (o) { if (o[2]) seg.appendChild(h('button', { type: 'button', 'class': pvMode === o[0] ? 'on' : '', text: o[1], onclick: function () { pvMode = o[0]; refreshPreview(); } })); });
+          bar.appendChild(seg); prev.appendChild(bar);
+          var body = h('div', { 'class': 'camp-pv-body' }); prev.appendChild(body);
+          if (!d.channels.email && !d.channels.whatsapp) { body.innerHTML = '<div class="empty">Elegí email o WhatsApp para ver el mensaje.</div>'; return; }
+          api('/stores/' + state.store.id + '/campaigns/preview', { method: 'POST', body: { name: c.name, data: d } }).then(function (p) {
+            if (pvMode === 'email') {
+              body.innerHTML = '<div class="pv-subj" style="padding:10px 14px;margin:0;border-bottom:1px solid var(--line)">Asunto: <b>' + esc(p.subject) + '</b></div>';
+              var fr = h('iframe', { 'class': 'camp-mail', sandbox: '', title: 'Email' }); body.appendChild(fr); fr.srcdoc = p.html;
+            } else {
+              var w = d.wa;
+              var txt = w.mode === 'existing' ? 'Se envía la plantilla "' + (w.tplName || '…') + '" tal como está aprobada en Meta.' : p.wa;
+              body.innerHTML = '<div class="pv-chat" style="border-radius:0;min-height:420px"><div class="pv-bubble">' + esc(txt).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>') +
+                (w.mode !== 'existing' && w.footer ? '<div class="pv-foot">' + esc(w.footer) + '</div>' : '') + '<div class="pv-time">ahora</div></div>' +
+                (w.mode !== 'existing' && w.button && w.url ? '<div class="pv-btn">↗ ' + esc(w.button) + '</div>' : '') + '</div>';
+            }
+          }, function () {});
+        }, 350);
+      }
+
+      function draw() {
+        var y = window.scrollY;
+        left.innerHTML = '';
+        var A = d.audience;
+        // 1. A quién
+        var buyersOpts = h('div', { 'class': 'fields aud-opts' });
+        if (A.buyers.on) {
+          var modeSel = h('select', { onchange: function () { A.buyers.mode = modeSel.value; save(); countAudience(); draw(); } },
+            [['all', 'Todos los que compraron alguna vez'], ['recent', 'Los que compraron en los últimos…'], ['inactive', 'Los que no compran hace más de…']].map(function (o) { return h('option', { value: o[0], selected: A.buyers.mode === o[0] ? 'selected' : null, text: o[1] }); }));
+          buyersOpts.appendChild(h('div', { 'class': 'f' }, [h('label', { text: '¿Cuáles?' }), modeSel]));
+          if (A.buyers.mode !== 'all') buyersOpts.appendChild(inp('Días', A.buyers, 'days', { type: 'number', after: countAudience, help: A.buyers.mode === 'inactive' ? 'Ej.: 90 = clientes que hace 3 meses no compran, para traerlos de vuelta' : 'Ej.: 30 = compraron este último mes' }));
+          buyersOpts.appendChild(inp('Con al menos (compras)', A.buyers, 'minOrders', { type: 'number', after: countAudience, help: '2 o más = clientes que ya repitieron' }));
+        }
+        left.appendChild(sec('1', '¿A quién se la mandás?', 'Podés sumar varios grupos: si alguien está en más de uno, le llega una sola vez.', [
+          h('div', { 'class': 'aud-list' }, [
+            sw('Clientes que compraron', function () { return A.buyers.on; }, function (v) { A.buyers.on = v; countAudience(); }, 'Sale de tus pedidos pagados en Tiendanube'),
+            A.buyers.on ? buyersOpts : null,
+            sw('Suscriptos', function () { return A.leads.on; }, function (v) { A.leads.on = v; countAudience(); }, 'Dejaron su email en el Raspá y ganá o en los formularios'),
+            sw('Carritos abandonados que no compraron', function () { return A.carts.on; }, function (v) { A.carts.on = v; countAudience(); })]),
+          countBox]));
+        // 2. Por dónde
+        var chWarn = [];
+        if (!d.channels.email && !d.channels.whatsapp) chWarn.push(h('div', { 'class': 'pv-warn', text: 'Prendé al menos uno.' }));
+        left.appendChild(sec('2', '¿Por dónde?', 'Si una persona tiene los dos datos, le llega por los dos.', [
+          h('div', { 'class': 'aud-list' }, [
+            sw('✉️ Email', function () { return d.channels.email; }, function (v) { d.channels.email = v; if (v) pvMode = 'email'; countAudience(); }, 'Gratis. Llega a la bandeja de entrada o a Promociones.'),
+            sw('💬 WhatsApp', function () { return d.channels.whatsapp; }, function (v) { d.channels.whatsapp = v; if (v) pvMode = 'wa'; countAudience(); drawWaStatus(); }, 'Lo leen casi todos. Meta cobra cada mensaje de marketing y tiene que aprobar el texto antes.')])].concat(chWarn)));
+        var n = 3;
+        // 3. Email
+        if (d.channels.email) {
+          var E = d.email;
+          var imgIn = h('input', { type: 'text', value: E.image || '', placeholder: 'https://… o subí una foto' });
+          imgIn.oninput = function () { E.image = imgIn.value; save(); };
+          var fileIn = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function (e) {
+            var f = e.target.files[0]; if (!f) return; up.textContent = 'Subiendo…';
+            fetch('/admin/api/stores/' + state.store.id + '/media/upload', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f, credentials: 'same-origin' })
+              .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Error'); return j; }); })
+              .then(function (j) { imgIn.value = E.image = j.url; save(); toast('Foto subida'); }, function (x) { toast(x.message); }).then(function () { up.textContent = 'Subir foto'; });
+          } });
+          var up = h('label', { 'class': 'btn ghost small', style: 'cursor:pointer;flex:none', text: 'Subir foto' }, [fileIn]);
+          var colorIn = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(E.color || '') ? E.color : '#222222', oninput: function () { E.color = colorIn.value; save(); } });
+          left.appendChild(sec(String(n++), 'El email', 'Usá {name} donde quieras el nombre del cliente. Si no lo tenemos, se saca solo.', [h('div', { 'class': 'fields' }, [
+            inp('Asunto', E, 'subject', { full: 1, help: 'Es lo primero que ven en la bandeja. Corto y concreto: "Ana, 20% OFF solo por hoy".' }),
+            h('div', { 'class': 'f full' }, [h('label', { text: 'Foto de portada (opcional)' }), h('div', { style: 'display:flex;gap:6px' }, [imgIn, up]), h('span', { 'class': 'help', text: 'Ideal: 1200 × 600 px. Al tocarla lleva a la tienda.' })]),
+            inp('Título', E, 'title', { full: 1 }),
+            inp('Texto', E, 'text', { full: 1, area: 1, rows: 6, help: 'Dejá una línea en blanco para separar párrafos.' }),
+            inp('Cupón (opcional)', E, 'coupon', { ph: 'Ej.: HOTSALE20', help: 'Tiene que existir en Tiendanube → Descuentos. Se muestra destacado.' }),
+            h('div', { 'class': 'f' }, [h('label', { text: 'Color del botón' }), h('div', { 'class': 'colorf' }, [colorIn])]),
+            inp('Texto del botón', E, 'button', { ph: 'Ver la tienda' }),
+            inp('El botón lleva a', E, 'url', { ph: 'https://…', help: 'Podés pegar el link de una categoría o un producto.' })])]));
+        }
+        // 4. WhatsApp
+        if (d.channels.whatsapp) {
+          var W = d.wa;
+          var modeBox = h('div', { 'class': 'seg', style: 'margin-bottom:14px' }, [['new', 'Escribir el mensaje'], ['existing', 'Usar una plantilla que ya tengo']].map(function (o) {
+            return h('button', { type: 'button', 'class': (W.mode || 'new') === o[0] ? 'on' : '', text: o[1], onclick: function () { W.mode = o[0]; save(); draw(); } });
+          }));
+          var waKids = [modeBox];
+          if (W.mode === 'existing') {
+            waKids.push(h('div', { 'class': 'fields' }, [
+              inp('Nombre de la plantilla en Meta', W, 'tplName', { ph: 'ej. promo_hot_sale' }),
+              inp('Idioma', W, 'tplLanguage', { ph: 'es_AR' }),
+              h('div', { 'class': 'f full' }, [h('label', { text: 'Qué va en cada {{1}}, {{2}}…, en orden' }), (function () { var x = h('input', { value: (W.tplParams || []).join(', '), placeholder: '{name}' }); x.oninput = function () { W.tplParams = x.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean); save(); }; return x; })(), h('span', { 'class': 'help', text: 'Usá {name} para el nombre. Separá con comas.' })])]));
+          } else {
+            waKids.push(h('div', { 'class': 'fields' }, [
+              inp('Mensaje', W, 'text', { full: 1, area: 1, rows: 6, help: 'Usá {name} para el nombre (no al principio ni al final). Para negrita: *texto*. Si cambiás el texto después de mandarlo a Meta, hay que mandarlo de nuevo.', after: function () { drawWaStatus(); } }),
+              inp('Botón (opcional)', W, 'button', { ph: 'Ver la tienda', help: 'Hasta 25 letras', after: function () { drawWaStatus(); } }),
+              inp('Link del botón', W, 'url', { ph: 'https://…', after: function () { drawWaStatus(); } }),
+              inp('Pie del mensaje (opcional)', W, 'footer', { full: 1, ph: 'Ej.: Respondé BAJA si no querés recibir más', help: 'Aparece en gris y chiquito.', after: function () { drawWaStatus(); } })]));
+            waKids.push(waStatusBox);
+          }
+          left.appendChild(sec(String(n++), 'El WhatsApp', null, waKids));
+          drawWaStatus();
+        }
+        // Probar y enviar
+        var tEmail = h('input', { type: 'email', placeholder: 'Tu email', value: state.campTestEmail || '', style: 'flex:1;min-width:180px;width:auto' });
+        var tPhone = h('input', { placeholder: 'Tu WhatsApp, ej. 1155556666', value: state.campTestPhone || '', style: 'flex:1;min-width:180px;width:auto' });
+        var testBtn = h('button', { 'class': 'btn ghost', type: 'button', text: 'Mandarme una prueba', onclick: function () {
+          state.campTestEmail = tEmail.value; state.campTestPhone = tPhone.value;
+          testBtn.disabled = true;
+          flush().then(function () { return api(base + '/test', { method: 'POST', body: { email: d.channels.email ? tEmail.value : '', phone: d.channels.whatsapp ? tPhone.value : '' } }); })
+            .then(function (r) { toast('Prueba enviada: ' + r.sent.join(' y ')); }, function (e) { toast(e.message); }).then(function () { testBtn.disabled = false; });
+        } });
+        var whenIn = h('input', { type: 'datetime-local', style: 'width:auto' });
+        var go = function (sendAt) {
+          var a = state.campAud, ch = d.channels;
+          var who = a ? [ch.email ? a.email + ' por email' : '', ch.whatsapp ? a.whatsapp + ' por WhatsApp' : ''].filter(Boolean).join(' y ') : 'tu público';
+          if (!confirm((sendAt ? '¿Programar la campaña para el ' + dtLong(sendAt) + '?' : '¿Enviar la campaña ahora?') + '\n\nLe llega a ' + who + '. Una vez que sale no se puede deshacer.')) return;
+          flush().then(function () { return api(base + '/send', { method: 'POST', body: { sendAt: sendAt || null } }); })
+            .then(function () { toast(sendAt ? 'Campaña programada' : 'Enviando…'); campaignEditor(id); }, function (e) { toast(e.message); });
+        };
+        left.appendChild(sec(String(n++), 'Probar y enviar', 'Antes de mandarla a todos, mandate una prueba para ver cómo queda en tu celular.', [
+          h('div', { 'class': 'row' }, [d.channels.email ? tEmail : null, d.channels.whatsapp ? tPhone : null, testBtn]),
+          h('div', { 'class': 'send-row' }, [
+            h('button', { 'class': 'btn', type: 'button', text: '🚀 Enviar ahora', onclick: function () { go(null); } }),
+            h('span', { 'class': 'muted', text: 'o programala para' }), whenIn,
+            h('button', { 'class': 'btn ghost', type: 'button', text: 'Programar', onclick: function () {
+              if (!whenIn.value) return toast('Elegí el día y la hora');
+              var at = whenIn.value + ':00-03:00';
+              if (new Date(at).getTime() < Date.now()) return toast('Esa hora ya pasó');
+              go(at);
+            } })])]));
+        window.scrollTo(0, y);
+      }
+      draw();
+      countAudience();
+      refreshPreview();
+      drawWaStatus(!!(d.channels.whatsapp && d.wa.template && d.wa.template.name && d.wa.template.status !== 'APPROVED'));
+    }
+
+    function campaignResults(c, res) {
+      view.innerHTML = '';
+      view.appendChild(head(c));
+      var s = res.stats, d = c.data || {};
+      var pct = s.total ? Math.round(s.done / s.total * 100) : 0;
+      var info = c.status === 'sending' ? 'Enviando… ' + s.done + ' de ' + s.total + '. Sigue aunque cierres esta página.'
+        : c.status === 'stopped' ? 'Pausada en ' + s.done + ' de ' + s.total + '.'
+        : c.status === 'failed' ? 'No se pudo enviar: ' + (d.error || 'error')
+        : 'Enviada el ' + dtLong(c.started_at) + ' a ' + s.total + ' personas.';
+      var acts = [];
+      if (c.status === 'sending') acts.push(h('button', { 'class': 'btn ghost small', type: 'button', text: '⏸ Pausar', onclick: function () { api(base + '/cancel', { method: 'POST' }).then(function () { campaignEditor(id); }); } }));
+      if (c.status === 'stopped') acts.push(h('button', { 'class': 'btn small', type: 'button', text: '▶ Seguir enviando', onclick: function () { api(base + '/resume', { method: 'POST' }).then(function () { campaignEditor(id); }); } }));
+      acts.push(h('button', { 'class': 'btn ghost small', type: 'button', text: 'Duplicar para mandar otra', onclick: function () { api('/stores/' + state.store.id + '/campaigns', { method: 'POST', body: { copyOf: id } }).then(function (x) { location.hash = '#/campaign/' + x.id; }); } }));
+      view.appendChild(h('div', { 'class': 'card' }, [h('div', { 'class': 'bp-row' }, [h('b', { text: info }), h('span', { 'class': 'row' }, acts)]),
+        c.status === 'failed' ? null : h('div', { 'class': 'bp-track' }, [h('div', { 'class': 'bp-fill', style: 'width:' + pct + '%' })])]));
+      var kp = h('div', { 'class': 'kpis' });
+      kp.innerHTML = (d.channels && d.channels.email ? '<div class="kpi"><span>Emails enviados</span><b>' + s.email_sent + '</b><small>' + res.unsubs + ' se dieron de baja</small></div>' : '') +
+        (d.channels && d.channels.whatsapp ? '<div class="kpi"><span>WhatsApp enviados</span><b>' + s.wa_sent + '</b><small>Las respuestas llegan a tu WhatsApp</small></div>' : '') +
+        '<div class="kpi"><span>Con error</span><b>' + s.failed + '</b><small>' + (res.errors[0] ? esc(res.errors[0].error).slice(0, 60) : 'ninguno') + '</small></div>' +
+        (d.email && d.email.coupon ? '<div class="kpi" id="campSales"><span>Ventas con el cupón ' + esc(d.email.coupon.toUpperCase()) + '</span><b>…</b><small>desde que salió la campaña</small></div>' : '');
+      view.appendChild(kp);
+      if (res.errors.length) view.appendChild(h('div', { 'class': 'card', html: '<h2>Por qué no les llegó a algunos</h2>' + res.errors.map(function (e) { return '<div style="padding:4px 0">' + esc(e.error) + ' <span class="muted">· ' + e.n + '</span></div>'; }).join('') }));
+      var pv = h('div', { 'class': 'card' }, [h('h2', { text: 'Mensaje que se envió' })]);
+      view.appendChild(pv);
+      api('/stores/' + state.store.id + '/campaigns/preview', { method: 'POST', body: { name: c.name, data: d } }).then(function (p) {
+        var g = h('div', { 'class': 'pv-cols' });
+        if (d.channels.email) { var fr = h('iframe', { 'class': 'pv-mail', sandbox: '' }); g.appendChild(h('div', {}, [h('div', { 'class': 'pv-subj', html: 'Asunto: <b>' + esc(p.subject) + '</b>' }), fr])); fr.srcdoc = p.html; }
+        if (d.channels.whatsapp) g.appendChild(h('div', { html: '<div class="pv-chat"><div class="pv-bubble">' + esc(d.wa.mode === 'existing' ? 'Plantilla "' + d.wa.tplName + '"' : p.wa).replace(/\n/g, '<br>') + '<div class="pv-time">ahora</div></div></div>' }));
+        pv.appendChild(g);
+      });
+      if (d.email && d.email.coupon && c.started_at) api(base + '/sales').then(function (x) { var el = document.getElementById('campSales'); if (el && x) { el.querySelector('b').textContent = money(x.revenue); el.querySelector('small').textContent = x.orders + ' venta' + (x.orders === 1 ? '' : 's') + ' pagada' + (x.orders === 1 ? '' : 's') + ' desde que salió'; } }, function () { var el = document.getElementById('campSales'); if (el) el.querySelector('b').textContent = '—'; });
+      if (c.status === 'sending') state.campPoll = setTimeout(function () { if (location.hash === '#/campaign/' + id) campaignEditor(id); }, 4000);
+    }
+  }
+
   views.setup = function () {
     var st = state.status || {}, base = st.baseUrl || location.origin, s = state.store;
     function chk(ok, label, detail) { return '<li><span class="n' + (ok ? ' ok' : '') + '">' + (ok ? '✓' : '!') + '</span><div><b>' + label + '</b><div class="muted">' + detail + '</div></div></li>'; }
@@ -1553,11 +1903,11 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     var hsh = location.hash.replace(/^#\//, '');
     var m = hsh.match(/^store\/(\d+)/);
     if (m) { selectStore(m[1]).then(function () { location.hash = '#/dashboard'; }); return; }
-    var wm = hsh.match(/^widget\/(\w+)/);
-    var v = wm ? 'widgets' : (views[hsh] ? hsh : 'dashboard');
+    var wm = hsh.match(/^widget\/(\w+)/), cm = hsh.match(/^campaign\/(\d+)/);
+    var v = wm ? 'widgets' : cm ? 'campaigns' : (views[hsh] ? hsh : 'dashboard');
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-v') === v); });
     preview.frame = null;
-    if (wm && W(wm[1])) { if (!state.store) return noStore(); editor(W(wm[1])); } else views[v]();
+    if (wm && W(wm[1])) { if (!state.store) return noStore(); editor(W(wm[1])); } else if (cm) campaignEditor(cm[1]); else views[v]();
     window.scrollTo(0, 0);
   }
   var lastHash = location.hash;

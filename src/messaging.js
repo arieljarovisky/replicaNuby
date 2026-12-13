@@ -177,10 +177,10 @@ function getTransporter() {
   return transporter;
 }
 
-async function sendEmail(storeId, to, subject, html, kind) {
+async function sendEmail(storeId, to, subject, html, kind, extra) {
   if (!emailConfigured()) throw new Error('Email no configurado (faltan SMTP_HOST / SMTP_USER / SMTP_PASS)');
   try {
-    await getTransporter().sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, html });
+    await getTransporter().sendMail(Object.assign({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, html }, extra || {}));
     await log(storeId, 'email', to, kind, 'sent');
   } catch (e) {
     await log(storeId, 'email', to, kind, 'failed', e.message);
