@@ -1879,11 +1879,14 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
           var colorIn = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(E.color || '') ? E.color : ((state.saved && state.saved.emailBrand && state.saved.emailBrand.color) || '#111111'), oninput: function () { E.color = colorIn.value; save(); } });
           var colorReset = h('button', { type: 'button', 'class': 'btn ghost small', text: 'Usar el de la marca', onclick: function () { E.color = ''; save(); draw(); } });
           left.appendChild(sec(String(n++), 'El email', 'Usá {name} donde quieras el nombre del cliente. Si no lo tenemos, se saca solo.', [h('div', { 'class': 'br-line' }, [h('span', { text: '🎨 Lleva tu logo y tus colores.' }), h('button', { 'class': 'btn ghost small', type: 'button', text: 'Cambiar diseño', onclick: function () { openBrand(refreshPreview); } })]), h('div', { 'class': 'fields' }, [
+            h('div', { 'class': 'f full' }, [h('label', { text: 'Diseño del email' }), h('div', { 'class': 'seg' }, [['', '✨ Clásico'], ['navidad', '🎄 Navideño']].map(function (o) {
+              return h('button', { type: 'button', 'class': (E.theme || '') === o[0] ? 'on' : '', text: o[1], onclick: function () { E.theme = o[0]; save(); draw(); } });
+            })), h('span', { 'class': 'help', text: E.theme === 'navidad' ? 'Fondo verde, portada roja con copos y el cupón como tarjeta de regalo.' : 'Tu logo y tus colores, sin decoración.' })]),
             inp('Asunto', E, 'subject', { full: 1, help: 'Es lo primero que ven en la bandeja. Corto y concreto: "Ana, 20% OFF solo por hoy".' }),
             h('div', { 'class': 'f full' }, [h('label', { text: 'Foto de portada (opcional)' }), h('div', { style: 'display:flex;gap:6px' }, [imgIn, up]), h('span', { 'class': 'help', text: 'Ideal: 1200 × 600 px. Al tocarla lleva a la tienda.' })]),
             inp('Título', E, 'title', { full: 1 }),
             inp('Texto', E, 'text', { full: 1, area: 1, rows: 6, help: 'Dejá una línea en blanco para separar párrafos.' }),
-            inp('Cupón (opcional)', E, 'coupon', { ph: 'Ej.: HOTSALE20', help: 'Tiene que existir en Tiendanube → Descuentos. Se muestra destacado.' }),
+            inp('Cupón (opcional)', E, 'coupon', { ph: 'Ej.: HOTSALE20', help: (E.couponNote ? E.couponNote + '. ' : '') + 'Tiene que existir en Tiendanube → Descuentos. Se muestra destacado.' }),
             h('div', { 'class': 'f' }, [h('label', { text: 'Color del botón' }), h('div', { 'class': 'colorf' }, [colorIn, E.color ? colorReset : h('span', { 'class': 'muted', style: 'font-size:12px', text: 'El de tu marca' })])]),
             inp('Texto del botón', E, 'button', { ph: 'Ver la tienda' }),
             inp('El botón lleva a', E, 'url', { ph: 'https://…', help: 'Podés pegar el link de una categoría o un producto.' })])]));

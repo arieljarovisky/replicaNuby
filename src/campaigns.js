@@ -126,6 +126,7 @@ function brandOf(store) {
 }
 function emailHtml(store, c, r, unsub) {
   const e = (c.data && c.data.email) || {};
+  if (e.theme === 'navidad') return xmasHtml(store, c, r, unsub);
   const B = brandOf(store);
   const name = firstName(r && r.name) || '';
   const fillN = (t) => String(t || '').replace(/\{name\}/g, name || '').replace(/\s+([,!.?])/g, '$1').replace(/^[,\s]+/, '');
@@ -155,6 +156,109 @@ function emailHtml(store, c, r, unsub) {
   <p style="font-size:12px;color:#888;text-align:center;line-height:1.6;margin:18px 0 0">${home ? `<a href="${escH(home)}" style="color:#555;font-weight:bold;text-decoration:none">${escH(home.replace(/^https?:\/\//, ''))}</a><br>` : ''}${escH(store.name || '')}${unsub ? `<br>Recibís este email porque compraste o te suscribiste en nuestra tienda. <a href="${escH(unsub)}" style="color:#888">No quiero recibir más emails</a>` : ''}</p>
 </div></body></html>`;
 }
+// Diseño navideño: franja de bastón de caramelo, portada roja con copos, cupón como tarjeta de regalo
+function xmasHtml(store, c, r, unsub) {
+  const e = (c.data && c.data.email) || {};
+  const B = brandOf(store);
+  const name = firstName(r && r.name) || '';
+  const fillN = (t) => String(t || '').replace(/\{name\}/g, name || '').replace(/\s+([,!.?])/g, '$1').replace(/^[,\s]+/, '');
+  const RED = '#b3121f', GREEN = '#14532d', GOLD = '#c9a227';
+  const btn = hexOk(e.color) && e.color.toLowerCase() !== '#222222' ? e.color : RED;
+  const home = tn.storeUrl(store) || '';
+  const url = withUtm(e.url || home, slugOf(c));
+  const font = (B.font ? B.font + ',' : '') + 'Helvetica,Arial,sans-serif';
+  const paras = fillN(e.text).split(/\n{2,}/).map((p) => `<p style="font-size:16px;line-height:1.65;margin:0 0 14px;color:#3a3a3a">${escH(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const logo = B.logo
+    ? `<a href="${escH(withUtm(home, slugOf(c)) || '#')}" style="text-decoration:none"><img src="${escH(B.logo)}" alt="${escH(store.name || '')}" width="${B.logoWidth}" style="display:inline-block;width:${B.logoWidth}px;max-width:70%;height:auto;border:0"></a>`
+    : `<span style="font-size:22px;font-weight:bold;letter-spacing:3px;color:#111">${escH(String(store.name || '').split('|')[0].trim().toUpperCase())}</span>`;
+  const stripe = `<div style="height:12px;line-height:12px;font-size:0;background-color:${RED};background-image:repeating-linear-gradient(135deg,${RED} 0,${RED} 10px,#ffffff 10px,#ffffff 20px)">&nbsp;</div>`;
+  const pct = Number(e.couponPct) || 0;
+  const coupon = e.coupon ? `
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:26px auto 8px;border-collapse:separate">
+        <tr><td align="center" style="padding:0 0 0">
+          <span style="display:inline-block;background:${RED};color:#fff;font-size:12px;font-weight:bold;letter-spacing:2px;padding:7px 16px;border-radius:20px 20px 0 0">🎀 TU REGALO</span>
+        </td></tr>
+        <tr><td align="center" style="background:#fff8ea;border:2px dashed ${GOLD};border-radius:14px;padding:18px 34px 16px">
+          ${pct ? `<div style="font-size:15px;font-weight:bold;color:${GREEN};letter-spacing:1px;margin:0 0 6px">${pct}% OFF</div>` : ''}
+          <div style="font-size:26px;font-weight:bold;letter-spacing:4px;color:${RED};font-family:'Courier New',monospace">${escH(String(e.coupon).toUpperCase())}</div>
+        </td></tr>
+      </table>
+      <p style="font-size:13px;color:#777;margin:6px 0 0">${escH(e.couponText || 'Ingresalo en el carrito, donde dice "Cupón de descuento".')}</p>` : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:${GREEN}"><div style="background:${GREEN};font-family:${escH(font)};padding:22px 12px 26px">
+  <div style="max-width:600px;margin:0 auto">
+  <p style="text-align:center;color:#a7c4b0;font-size:16px;letter-spacing:10px;margin:0 0 14px">❄ ✦ ❄ ✦ ❄</p>
+  <div style="background:#fff;border-radius:16px;overflow:hidden;color:#222">
+    ${stripe}
+    <div style="padding:24px 24px 18px;text-align:center">${logo}</div>
+    <div style="background:${RED};padding:30px 26px 32px;text-align:center">
+      <div style="color:#f3c9cd;font-size:15px;letter-spacing:8px;margin:0 0 10px">❄ ✦ ❄ ✦ ❄</div>
+      <div style="font-size:52px;line-height:1;margin:0 0 12px">🎁</div>
+      ${e.title ? `<h1 style="font-size:30px;line-height:1.2;margin:0;color:#fff;letter-spacing:-.3px">${escH(fillN(e.title))}</h1>` : ''}
+      <div style="color:#f6dc8a;font-size:13px;font-weight:bold;letter-spacing:3px;margin:14px 0 0">🎄 FELICES FIESTAS 🎄</div>
+    </div>
+    ${e.image ? `${url ? `<a href="${escH(url)}">` : ''}<img src="${escH(e.image)}" alt="" style="display:block;width:100%;height:auto;border:0">${url ? '</a>' : ''}` : ''}
+    <div style="padding:30px 30px 34px;text-align:center">
+      ${paras}
+      ${coupon}
+      ${url && e.button ? `<p style="margin:28px 0 0"><a href="${escH(url)}" style="display:inline-block;background:${btn};color:#fff;padding:16px 36px;border-radius:30px;text-decoration:none;font-weight:bold;font-size:16px;letter-spacing:.3px">${escH(e.button)}</a></p>` : ''}
+      <p style="margin:30px 0 0;font-size:22px;letter-spacing:6px">🎄⭐🎄</p>
+      <p style="margin:6px 0 0;color:${GREEN};font-size:14px;font-weight:bold">¡Gracias por acompañarnos este año!</p>
+    </div>
+    ${stripe}
+  </div>
+  <p style="font-size:12px;color:#a7c4b0;text-align:center;line-height:1.6;margin:18px 0 0">${home ? `<a href="${escH(home)}" style="color:#ffffff;font-weight:bold;text-decoration:none">${escH(home.replace(/^https?:\/\//, ''))}</a><br>` : ''}${escH(store.name || '')}${unsub ? `<br>Recibís este email porque compraste o te suscribiste en nuestra tienda. <a href="${escH(unsub)}" style="color:#a7c4b0">No quiero recibir más emails</a>` : ''}</p>
+  </div>
+</div></body></html>`;
+}
+
+/* ---------------- Campaña de Navidad lista para revisar ---------------- */
+// Cupón compartido (lo pueden usar todos) en Tiendanube. Si el código ya existe, se usa el que está.
+async function createSharedCoupon(store, { code, percent, endDate }) {
+  const today = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  try {
+    const res = await tn.post(store, '/coupons', { code, type: 'percentage', value: Number(percent).toFixed(2), start_date: today, end_date: endDate, combines_with_other_discounts: false, includes_shipping: false });
+    return { id: res && res.id, created: true };
+  } catch (e) {
+    if (e.status === 422 && /code|c[oó]digo|exist|taken/i.test(e.message || '')) return { created: false, existed: true };
+    throw e;
+  }
+}
+const XMAS = { seed: 'xmas2026', code: 'NAVIDAD15', percent: 15, endDate: '2026-12-24' };
+async function seedChristmas() {
+  if (new Date() > new Date(XMAS.endDate + 'T23:59:59-03:00')) return;
+  const stores = (await query('SELECT * FROM stores WHERE access_token IS NOT NULL AND uninstalled_at IS NULL')).rows;
+  for (const store of stores) {
+    const had = (await query(`SELECT 1 FROM campaigns WHERE store_id=$1 AND data->>'seed'=$2`, [store.id, XMAS.seed])).rows[0];
+    if (had) continue;
+    const url = tn.storeUrl(store) || '';
+    const data = {
+      seed: XMAS.seed,
+      audience: { buyers: { on: true, mode: 'all', days: 90, minOrders: 1 }, leads: { on: true }, carts: { on: false } },
+      channels: { email: true, whatsapp: false },
+      email: {
+        theme: 'navidad',
+        subject: '{name}, te dejamos un regalo de Navidad 🎁',
+        title: 'Un regalo de Navidad para vos',
+        text: 'Hola {name},\n\nGracias por elegirnos este año. Para estas fiestas te preparamos un regalo: 15% OFF en toda la tienda con tu cupón.\n\nAprovechalo para los regalos de Navidad o para darte un gusto. Y si tu compra supera los $90.000, el envío es gratis.',
+        coupon: XMAS.code, couponPct: XMAS.percent,
+        couponText: 'Ingresalo en el carrito, donde dice "Cupón de descuento". Vale hasta el 24 de diciembre.',
+        button: 'Elegir mi regalo', url, color: '', image: ''
+      },
+      wa: { mode: 'new', text: '¡Hola {name}! 🎄 Para estas fiestas te dejamos un regalo: *15% OFF* en toda la tienda con el cupón *NAVIDAD15*. Vale hasta el 24 de diciembre. 🎁', button: 'Elegir mi regalo', url, footer: '' }
+    };
+    try {
+      const cp = await createSharedCoupon(store, XMAS);
+      data.email.couponNote = cp.created ? 'Cupón creado en Tiendanube' : 'El cupón ya existía en Tiendanube';
+    } catch (e) {
+      data.email.couponNote = 'No se pudo crear el cupón en Tiendanube (' + (e.status || 'error') + ')';
+      console.warn('cupón navidad', store.id, e.message);
+    }
+    await create(store, '🎁 Regalo de Navidad', data);
+    console.log('Campaña de Navidad creada (borrador) para', store.id);
+  }
+}
+
 function emailSubject(c, r) { return String(((c.data || {}).email || {}).subject || '').replace(/\{name\}/g, firstName(r && r.name) || '').replace(/\s+([,!.?])/g, '$1').replace(/^[,\s]+/, '').trim(); }
 
 // WhatsApp: el texto de la campaña se registra en Meta como plantilla de marketing ({name} → {{1}})
@@ -358,6 +462,7 @@ async function tick() {
 }
 function start() {
   setTimeout(() => tick().catch(() => {}), 5000);
+  setTimeout(() => seedChristmas().catch((e) => console.warn('navidad', e.message)), 8000);
   setInterval(() => tick().catch((e) => console.warn('campañas', e.message)), 60000);
 }
 
@@ -414,4 +519,4 @@ async function sendTest(store, c, { email, phone }) {
 }
 
 module.exports = { brandOf, migrate, start, tick, buildAudience, audienceSummary, emailHtml, emailSubject, waPreviewText, waSignature, submitWaTemplate, waTemplateStatus,
-  list, get, create, update, remove, schedule, cancel, resume, results, couponSales, unsubscribe, sendTest, checkReady };
+  list, get, create, update, remove, schedule, cancel, resume, results, couponSales, unsubscribe, sendTest, checkReady, seedChristmas, createSharedCoupon };
