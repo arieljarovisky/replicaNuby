@@ -1118,6 +1118,22 @@ admin.post('/stores/:id/campaigns', asyncH(async (req, res) => {
   }
   res.json(await camp.create(s, b.name, b.data || {}));
 }));
+// Diseño de los emails de campañas (logo y colores de la marca)
+admin.get('/stores/:id/email-brand', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  let storeLogo = null;
+  try { const st = await tn.get(s, '/store?fields=logo'); if (st && st.logo) storeLogo = String(st.logo).replace(/^\/\//, 'https://').replace(/^http:/, 'https:'); } catch (e) { /* sin logo */ }
+  res.json({ brand: (s.config || {}).emailBrand || {}, effective: camp.brandOf(s), storeLogo });
+}));
+admin.put('/stores/:id/email-brand', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {}, hex = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : '');
+  const brand = { logo: /^https?:\/\//.test(b.logo || '') ? String(b.logo).slice(0, 500) : '', logoWidth: Math.min(Math.max(Number(b.logoWidth) || 150, 60), 280), color: hex(b.color), accent: hex(b.accent), bg: hex(b.bg) };
+  const cfg = Object.assign({}, s.config || {}, { emailBrand: brand });
+  await query('UPDATE stores SET config=$2 WHERE id=$1', [s.id, JSON.stringify(cfg)]);
+  storeCache.delete(String(s.id));
+  res.json({ brand, effective: camp.brandOf(Object.assign({}, s, { config: cfg })) });
+}));
 admin.post('/stores/:id/campaigns/audience', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   try { res.json(await camp.audienceSummary(s, (req.body || {}).audience)); } catch (e) { campErr(res, e); }

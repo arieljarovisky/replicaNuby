@@ -161,6 +161,12 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
 .bulk-bar .bulk-acts{display:none}.bulk-bar.active .bulk-acts{display:flex;align-items:center}.bulk-bar.active .bulk-sum{display:none}.bulk-sum{margin-left:auto}
 .bulk-bar.active{background:#eef2ff}
 .pv-send{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px 20px;border-top:1px solid #eee}.pv-send .muted{flex-basis:100%;font-size:13px}.pv-send .btn:first-of-type{margin-left:auto}
+.br-card{padding:14px 18px}.br-sw{width:22px;height:22px;border-radius:6px;border:1px solid var(--line);display:inline-block}
+.br-line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:14px;font-size:13px}
+.br-grid{display:grid;grid-template-columns:300px 1fr;gap:22px}@media(max-width:760px){.br-grid{grid-template-columns:1fr}}
+.br-form{display:flex;flex-direction:column;gap:6px}.br-l{font-weight:600;font-size:13px;margin-top:10px}
+.br-logo-box{border:1px solid var(--line);border-radius:10px;padding:16px;text-align:center;background:#fff;min-height:70px;display:grid;place-items:center}.br-logo-box.none::after{content:"Sin logo";color:var(--muted)}
+.br-logo{max-width:220px;max-height:80px}
 .camp-empty{text-align:center;padding:40px 24px}.camp-empty .ce-ic{font-size:40px}.camp-empty p{max-width:520px;margin:8px auto 0;line-height:1.5}
 .camp-name{font-weight:700;color:var(--ink);text-decoration:none}.camp-name:hover{text-decoration:underline}
 .camp-title{font-size:20px;font-weight:700;border-color:transparent;background:transparent;padding:6px 8px;margin-left:-8px;flex:1;min-width:200px}.camp-title:hover{border-color:var(--line);background:#fff}
@@ -1527,6 +1533,103 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     }
   };
 
+  // ---------- Diseño de los emails (logo y colores) ----------
+  function brandSet(brand) { if (state.saved) state.saved.emailBrand = brand; if (state.draft) state.draft.emailBrand = clone(brand); }
+  // Pasa el logo de la tienda (suele ser .webp, que Outlook no muestra) a PNG, lo sube y sugiere el color de acento
+  function importStoreLogo(src) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        try {
+          var w = Math.min(img.naturalWidth, 600), hh = Math.round(img.naturalHeight * w / img.naturalWidth);
+          var cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+          var ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0, w, hh);
+          var px = ctx.getImageData(0, 0, w, hh).data, cnt = {}, exact = {}, best = null;
+          for (var i = 0; i < px.length; i += 16) {
+            var r = px[i], g = px[i + 1], b = px[i + 2], a = px[i + 3];
+            if (a < 200 || Math.max(r, g, b) - Math.min(r, g, b) < 40) continue; // sin grises ni transparentes
+            var k = '#' + [r, g, b].map(function (v) { return ('0' + (v & 0xf0).toString(16)).slice(-2); }).join('');
+            cnt[k] = (cnt[k] || 0) + 1; if (!exact[k]) exact[k] = '#' + [r, g, b].map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); if (!best || cnt[k] > cnt[best]) best = k;
+          }
+          cv.toBlob(function (blob) {
+            if (!blob) return reject(new Error('No pude convertir el logo'));
+            fetch('/admin/api/stores/' + state.store.id + '/media/upload', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob, credentials: 'same-origin' })
+              .then(function (r2) { return r2.json().then(function (j) { if (!r2.ok) throw new Error(j.error || 'Error'); return j; }); })
+              .then(function (j) { resolve({ url: j.url, accent: best && cnt[best] > 8 ? exact[best] : '' }); }, reject);
+          }, 'image/png');
+        } catch (e) { reject(e); }
+      };
+      img.onerror = function () { reject(new Error('No pude leer el logo de la tienda')); };
+      img.src = src;
+    });
+  }
+  function ensureBrandLogo() {
+    if (state.brandTried || !state.store) return Promise.resolve(false);
+    state.brandTried = true;
+    return api('/stores/' + state.store.id + '/email-brand').then(function (r) {
+      if (r.brand.logo || !r.storeLogo) return false;
+      return importStoreLogo(r.storeLogo).then(function (x) {
+        var b = Object.assign({}, r.brand, { logo: x.url, accent: r.brand.accent || x.accent });
+        return api('/stores/' + state.store.id + '/email-brand', { method: 'PUT', body: b }).then(function (s) { brandSet(s.brand); return true; });
+      });
+    }).catch(function () { return false; });
+  }
+  function openBrand(onDone) {
+    var ov = h('div', { 'class': 'pv-ov' });
+    var box = h('div', { 'class': 'pv-box', style: 'width:min(860px,100%)', html: '<div class="pv-head"><b>Diseño de tus emails</b><button type="button" class="pv-x" aria-label="Cerrar">×</button></div><div class="pv-body"><div class="empty">Cargando…</div></div>' });
+    ov.appendChild(box); document.body.appendChild(ov);
+    var close = function () { ov.remove(); if (onDone) onDone(); };
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    box.querySelector('.pv-x').onclick = close;
+    api('/stores/' + state.store.id + '/email-brand').then(function (r) {
+      var B = Object.assign({ logoWidth: 150 }, r.brand), eff = r.effective;
+      var body = box.querySelector('.pv-body'); body.innerHTML = '';
+      var frame = h('iframe', { 'class': 'pv-mail', sandbox: '', style: 'height:430px' });
+      var saveT, status = h('span', { 'class': 'muted', style: 'font-size:12px' });
+      function save() {
+        status.textContent = 'Guardando…'; clearTimeout(saveT);
+        saveT = setTimeout(function () {
+          api('/stores/' + state.store.id + '/email-brand', { method: 'PUT', body: B }).then(function (s) { brandSet(s.brand); eff = s.effective; status.textContent = 'Guardado ✓'; preview(); }, function (e) { status.textContent = ''; toast(e.message); });
+        }, 400);
+      }
+      function preview() {
+        api('/stores/' + state.store.id + '/campaigns/preview', { method: 'POST', body: { name: 'diseño', data: { email: { title: 'Así se ven tus emails', text: 'Hola Ana,\n\nEste es un ejemplo con tu logo y tus colores.', button: 'Ver la tienda', coupon: 'EJEMPLO10' } } } }).then(function (p) { frame.srcdoc = p.html; });
+      }
+      var logoImg = h('img', { 'class': 'br-logo', alt: 'Logo' });
+      var logoBox = h('div', { 'class': 'br-logo-box' }, [logoImg]);
+      var showLogo = function () { logoImg.src = B.logo || ''; logoImg.style.display = B.logo ? '' : 'none'; logoBox.classList.toggle('none', !B.logo); };
+      showLogo();
+      var fromStore = r.storeLogo ? h('button', { 'class': 'btn ghost small', type: 'button', text: 'Usar el logo de mi tienda', onclick: function () {
+        fromStore.disabled = true; fromStore.textContent = 'Trayendo el logo…';
+        importStoreLogo(r.storeLogo).then(function (x) { B.logo = x.url; if (!B.accent && x.accent) { B.accent = x.accent; accIn.value = x.accent; accOn.checked = true; } showLogo(); save(); }, function (e) { toast(e.message); })
+          .then(function () { fromStore.disabled = false; fromStore.textContent = 'Usar el logo de mi tienda'; });
+      } }) : null;
+      var fileIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif', style: 'display:none', onchange: function (e) {
+        var f = e.target.files[0]; if (!f) return; upl.firstChild.textContent = 'Subiendo…';
+        fetch('/admin/api/stores/' + state.store.id + '/media/upload', { method: 'POST', headers: { 'Content-Type': f.type }, body: f, credentials: 'same-origin' })
+          .then(function (x) { return x.json().then(function (j) { if (!x.ok) throw new Error(j.error || 'Error'); return j; }); })
+          .then(function (j) { B.logo = j.url; showLogo(); save(); }, function (x) { toast(x.message); }).then(function () { upl.firstChild.textContent = 'Subir otro logo'; });
+      } });
+      var upl = h('label', { 'class': 'btn ghost small', style: 'cursor:pointer' }, ['Subir otro logo', fileIn]);
+      var wIn = h('input', { type: 'range', min: 60, max: 280, step: 10, value: B.logoWidth, style: 'padding:0', oninput: function () { B.logoWidth = Number(wIn.value); save(); } });
+      var colIn = h('input', { type: 'color', value: B.color || eff.color, oninput: function () { B.color = colIn.value; save(); } });
+      var accIn = h('input', { type: 'color', value: B.accent || '#55a3d8', oninput: function () { B.accent = colIn && accOn.checked ? accIn.value : ''; save(); } });
+      var accOn = h('input', { type: 'checkbox', checked: !!B.accent, style: 'width:auto', onchange: function () { B.accent = accOn.checked ? accIn.value : ''; save(); } });
+      var bgIn = h('input', { type: 'color', value: B.bg || eff.bg, oninput: function () { B.bg = bgIn.value; save(); } });
+      var left = h('div', { 'class': 'br-form' }, [
+        h('label', { 'class': 'br-l', text: 'Logo' }), logoBox,
+        h('div', { 'class': 'row', style: 'margin-top:8px' }, [fromStore, upl]),
+        h('span', { 'class': 'help' }, ['Mejor en PNG con fondo transparente. Va arriba de todo y lleva a tu tienda.']),
+        h('label', { 'class': 'br-l', text: 'Tamaño del logo' }), wIn,
+        h('label', { 'class': 'br-l', text: 'Color de los botones' }), h('div', { 'class': 'colorf' }, [colIn]),
+        h('label', { 'class': 'br-l', text: 'Franja de color arriba' }), h('div', { 'class': 'colorf' }, [h('label', { 'class': 'row', style: 'gap:6px;font-weight:500' }, [accOn, 'Mostrar']), accIn]),
+        h('label', { 'class': 'br-l', text: 'Color de fondo' }), h('div', { 'class': 'colorf' }, [bgIn]),
+        h('p', { 'class': 'muted', style: 'font-size:12px;margin:14px 0 0' }, ['Se usa en todas tus campañas. ', status])]);
+      body.appendChild(h('div', { 'class': 'br-grid' }, [left, h('div', {}, [h('div', { 'class': 'pv-label', text: 'Vista previa' }), frame])]));
+      preview();
+    }, function (e) { box.querySelector('.pv-body').innerHTML = '<div class="pv-warn">' + esc(e.message) + '</div>'; });
+  }
+
   // ---------- Campañas ----------
   var CAMP_ST = { draft: ['', 'Borrador'], scheduled: ['warn', 'Programada'], sending: ['blue', 'Enviando'], sent: ['ok', 'Enviada'], stopped: ['warn', 'Pausada'], failed: ['bad', 'No se pudo enviar'] };
   function campDefaults(store) {
@@ -1534,7 +1637,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     return {
       audience: { buyers: { on: true, mode: 'all', days: 90, minOrders: 1 }, leads: { on: true }, carts: { on: false } },
       channels: { email: true, whatsapp: false },
-      email: { subject: '{name}, tenemos algo para vos', title: 'Nueva temporada', text: 'Hola {name},\n\nYa llegaron los nuevos modelos. Entrá a verlos antes de que se agoten los talles.', button: 'Ver la tienda', url: url, color: '#222222', coupon: '', image: '' },
+      email: { subject: '{name}, tenemos algo para vos', title: 'Nueva temporada', text: 'Hola {name},\n\nYa llegaron los nuevos modelos. Entrá a verlos antes de que se agoten los talles.', button: 'Ver la tienda', url: url, color: '', coupon: '', image: '' },
       wa: { mode: 'new', text: '¡Hola {name}! 👋 Ya llegaron los nuevos modelos de la temporada. Entrá a verlos antes de que se agoten los talles.', button: 'Ver la tienda', url: url, footer: '' }
     };
   }
@@ -1551,6 +1654,20 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
         api('/stores/' + state.store.id + '/campaigns', { method: 'POST', body: { name: 'Campaña ' + new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }), data: campDefaults(state.store) } })
           .then(function (c) { location.hash = '#/campaign/' + c.id; }, function (x) { toast(x.message); e.target.disabled = false; });
       } })]));
+    var brandCard = h('div', { 'class': 'card br-card' });
+    view.appendChild(brandCard);
+    var drawBrandCard = function () {
+      api('/stores/' + state.store.id + '/email-brand').then(function (r) {
+        var b = r.effective;
+        brandCard.innerHTML = '';
+        brandCard.appendChild(h('div', { 'class': 'row' }, [
+          b.logo ? h('img', { src: b.logo, alt: 'Logo', style: 'height:34px;width:auto;max-width:150px;object-fit:contain' }) : h('span', { 'class': 'tag warn', text: 'Sin logo' }),
+          h('div', { style: 'flex:1;min-width:200px' }, [h('b', { text: 'Diseño de tus emails' }), h('div', { 'class': 'c-sub', text: b.logo ? 'Tu logo y tus colores van en todas las campañas.' : 'Cargá tu logo para que los emails tengan la cara de tu marca.' })]),
+          h('span', { 'class': 'br-sw', style: 'background:' + b.color, title: 'Botones' }), b.accent ? h('span', { 'class': 'br-sw', style: 'background:' + b.accent, title: 'Acento' }) : null,
+          h('button', { 'class': 'btn ghost small', type: 'button', text: '🎨 Cambiar diseño', onclick: function () { openBrand(drawBrandCard); } })]));
+      }, function () { brandCard.remove(); });
+    };
+    ensureBrandLogo().then(drawBrandCard);
     var box = h('div', { html: '<div class="card"><div class="empty">Cargando…</div></div>' });
     view.appendChild(box);
     api('/stores/' + state.store.id + '/campaigns').then(function (r) {
@@ -1758,14 +1875,16 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
               .then(function (j) { imgIn.value = E.image = j.url; save(); toast('Foto subida'); }, function (x) { toast(x.message); }).then(function () { up.textContent = 'Subir foto'; });
           } });
           var up = h('label', { 'class': 'btn ghost small', style: 'cursor:pointer;flex:none', text: 'Subir foto' }, [fileIn]);
-          var colorIn = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(E.color || '') ? E.color : '#222222', oninput: function () { E.color = colorIn.value; save(); } });
-          left.appendChild(sec(String(n++), 'El email', 'Usá {name} donde quieras el nombre del cliente. Si no lo tenemos, se saca solo.', [h('div', { 'class': 'fields' }, [
+          if ((E.color || '').toLowerCase() === '#222222') E.color = '';
+          var colorIn = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(E.color || '') ? E.color : ((state.saved && state.saved.emailBrand && state.saved.emailBrand.color) || '#111111'), oninput: function () { E.color = colorIn.value; save(); } });
+          var colorReset = h('button', { type: 'button', 'class': 'btn ghost small', text: 'Usar el de la marca', onclick: function () { E.color = ''; save(); draw(); } });
+          left.appendChild(sec(String(n++), 'El email', 'Usá {name} donde quieras el nombre del cliente. Si no lo tenemos, se saca solo.', [h('div', { 'class': 'br-line' }, [h('span', { text: '🎨 Lleva tu logo y tus colores.' }), h('button', { 'class': 'btn ghost small', type: 'button', text: 'Cambiar diseño', onclick: function () { openBrand(refreshPreview); } })]), h('div', { 'class': 'fields' }, [
             inp('Asunto', E, 'subject', { full: 1, help: 'Es lo primero que ven en la bandeja. Corto y concreto: "Ana, 20% OFF solo por hoy".' }),
             h('div', { 'class': 'f full' }, [h('label', { text: 'Foto de portada (opcional)' }), h('div', { style: 'display:flex;gap:6px' }, [imgIn, up]), h('span', { 'class': 'help', text: 'Ideal: 1200 × 600 px. Al tocarla lleva a la tienda.' })]),
             inp('Título', E, 'title', { full: 1 }),
             inp('Texto', E, 'text', { full: 1, area: 1, rows: 6, help: 'Dejá una línea en blanco para separar párrafos.' }),
             inp('Cupón (opcional)', E, 'coupon', { ph: 'Ej.: HOTSALE20', help: 'Tiene que existir en Tiendanube → Descuentos. Se muestra destacado.' }),
-            h('div', { 'class': 'f' }, [h('label', { text: 'Color del botón' }), h('div', { 'class': 'colorf' }, [colorIn])]),
+            h('div', { 'class': 'f' }, [h('label', { text: 'Color del botón' }), h('div', { 'class': 'colorf' }, [colorIn, E.color ? colorReset : h('span', { 'class': 'muted', style: 'font-size:12px', text: 'El de tu marca' })])]),
             inp('Texto del botón', E, 'button', { ph: 'Ver la tienda' }),
             inp('El botón lleva a', E, 'url', { ph: 'https://…', help: 'Podés pegar el link de una categoría o un producto.' })])]));
         }
@@ -1825,6 +1944,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       draw();
       countAudience();
       refreshPreview();
+      ensureBrandLogo().then(function (did) { if (did) { refreshPreview(); toast('Agregué el logo de tu tienda a los emails'); } });
       drawWaStatus(!!(d.channels.whatsapp && d.wa.template && d.wa.template.name && d.wa.template.status !== 'APPROVED'));
     }
 

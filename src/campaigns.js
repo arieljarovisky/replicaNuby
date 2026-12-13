@@ -110,25 +110,49 @@ function withUtm(url, slug) {
 }
 function slugOf(c) { return String(c.name || 'campana').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'campana'; }
 
+// Diseño de marca para los emails: logo, color de botones y acento (Panel → Campañas → Diseño de tus emails)
+const hexOk = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
+function brandOf(store) {
+  const b = ((store && store.config) || {}).emailBrand || {};
+  const d = (store && store.detected_style) || {};
+  return {
+    logo: /^https?:\/\//.test(b.logo || '') ? b.logo : '',
+    logoWidth: Math.min(Math.max(Number(b.logoWidth) || 150, 60), 280),
+    color: hexOk(b.color) ? b.color : hexOk(d.primary) ? d.primary : '#111111',
+    accent: hexOk(b.accent) ? b.accent : '',
+    bg: hexOk(b.bg) ? b.bg : '#f4f3ef',
+    font: String(d.font || '').replace(/["<>;]/g, '').slice(0, 120)
+  };
+}
 function emailHtml(store, c, r, unsub) {
   const e = (c.data && c.data.email) || {};
+  const B = brandOf(store);
   const name = firstName(r && r.name) || '';
   const fillN = (t) => String(t || '').replace(/\{name\}/g, name || '').replace(/\s+([,!.?])/g, '$1').replace(/^[,\s]+/, '');
-  const color = /^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '#222222';
-  const url = withUtm(e.url || tn.storeUrl(store) || '', slugOf(c));
-  const paras = fillN(e.text).split(/\n{2,}/).map((p) => `<p style="font-size:15px;line-height:1.6;margin:0 0 14px">${escH(p).replace(/\n/g, '<br>')}</p>`).join('');
-  return `<!doctype html><html><body style="margin:0;background:#f4f3ef"><div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px 14px">
+  const color = hexOk(e.color) && e.color.toLowerCase() !== '#222222' ? e.color : B.color;
+  const home = tn.storeUrl(store) || '';
+  const url = withUtm(e.url || home, slugOf(c));
+  const font = (B.font ? B.font + ',' : '') + 'Helvetica,Arial,sans-serif';
+  const left = e.align === 'left';
+  const paras = fillN(e.text).split(/\n{2,}/).map((p) => `<p style="font-size:16px;line-height:1.6;margin:0 0 14px;color:#333">${escH(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const logo = B.logo
+    ? `<a href="${escH(withUtm(home, slugOf(c)) || '#')}" style="text-decoration:none"><img src="${escH(B.logo)}" alt="${escH(store.name || '')}" width="${B.logoWidth}" style="display:inline-block;width:${B.logoWidth}px;max-width:70%;height:auto;border:0"></a>`
+    : `<span style="font-size:22px;font-weight:bold;letter-spacing:3px;color:#111">${escH(String(store.name || '').split('|')[0].trim().toUpperCase())}</span>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:${B.bg}"><div style="font-family:${escH(font)};max-width:600px;margin:0 auto;padding:24px 12px">
   <div style="background:#fff;border-radius:14px;overflow:hidden;color:#222">
+    ${B.accent ? `<div style="height:5px;background:${B.accent};line-height:5px;font-size:0">&nbsp;</div>` : ''}
+    <div style="padding:26px 24px 20px;text-align:center;border-bottom:1px solid #eee">${logo}</div>
     ${e.image ? `${url ? `<a href="${escH(url)}">` : ''}<img src="${escH(e.image)}" alt="" style="display:block;width:100%;height:auto;border:0">${url ? '</a>' : ''}` : ''}
-    <div style="padding:30px 28px;text-align:${e.align === 'left' ? 'left' : 'center'}">
-      ${e.title ? `<h1 style="font-size:26px;line-height:1.25;margin:0 0 16px">${escH(fillN(e.title))}</h1>` : ''}
+    <div style="padding:32px 30px 34px;text-align:${left ? 'left' : 'center'}">
+      ${e.title ? `<h1 style="font-size:28px;line-height:1.2;margin:0 0 18px;color:#111;letter-spacing:-.3px">${escH(fillN(e.title))}</h1>` : ''}
       ${paras}
-      ${e.coupon ? `<div style="margin:22px 0 6px"><div style="display:inline-block;border:2px dashed ${color};border-radius:10px;padding:12px 26px;font-size:22px;font-weight:bold;letter-spacing:2px;color:${color}">${escH(String(e.coupon).toUpperCase())}</div>
-        <p style="font-size:13px;color:#666;margin:8px 0 0">${escH(e.couponText || 'Ingresalo en el carrito, donde dice "Cupón de descuento".')}</p></div>` : ''}
-      ${url && e.button ? `<p style="margin:26px 0 4px"><a href="${escH(url)}" style="display:inline-block;background:${color};color:#fff;padding:14px 30px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px">${escH(e.button)}</a></p>` : ''}
+      ${e.coupon ? `<div style="margin:24px 0 6px"><div style="display:inline-block;border:2px dashed ${B.accent || color};border-radius:10px;padding:12px 26px;font-size:22px;font-weight:bold;letter-spacing:3px;color:#111">${escH(String(e.coupon).toUpperCase())}</div>
+        <p style="font-size:13px;color:#777;margin:8px 0 0">${escH(e.couponText || 'Ingresalo en el carrito, donde dice "Cupón de descuento".')}</p></div>` : ''}
+      ${url && e.button ? `<p style="margin:28px 0 0"><a href="${escH(url)}" style="display:inline-block;background:${color};color:#fff;padding:15px 34px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;letter-spacing:.3px">${escH(e.button)}</a></p>` : ''}
     </div>
   </div>
-  <p style="font-size:12px;color:#888;text-align:center;line-height:1.5;margin:16px 0 0">${escH(store.name || '')}${unsub ? `<br>Recibís este email porque compraste o te suscribiste en nuestra tienda. <a href="${escH(unsub)}" style="color:#888">No quiero recibir más emails</a>` : ''}</p>
+  <p style="font-size:12px;color:#888;text-align:center;line-height:1.6;margin:18px 0 0">${home ? `<a href="${escH(home)}" style="color:#555;font-weight:bold;text-decoration:none">${escH(home.replace(/^https?:\/\//, ''))}</a><br>` : ''}${escH(store.name || '')}${unsub ? `<br>Recibís este email porque compraste o te suscribiste en nuestra tienda. <a href="${escH(unsub)}" style="color:#888">No quiero recibir más emails</a>` : ''}</p>
 </div></body></html>`;
 }
 function emailSubject(c, r) { return String(((c.data || {}).email || {}).subject || '').replace(/\{name\}/g, firstName(r && r.name) || '').replace(/\s+([,!.?])/g, '$1').replace(/^[,\s]+/, '').trim(); }
@@ -389,5 +413,5 @@ async function sendTest(store, c, { email, phone }) {
   return out;
 }
 
-module.exports = { migrate, start, tick, buildAudience, audienceSummary, emailHtml, emailSubject, waPreviewText, waSignature, submitWaTemplate, waTemplateStatus,
+module.exports = { brandOf, migrate, start, tick, buildAudience, audienceSummary, emailHtml, emailSubject, waPreviewText, waSignature, submitWaTemplate, waTemplateStatus,
   list, get, create, update, remove, schedule, cancel, resume, results, couponSales, unsubscribe, sendTest, checkReady };
