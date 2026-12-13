@@ -612,7 +612,7 @@ const campaignOf = (v) => String(v || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 
 admin.post('/stores/:id/vip-gift/prepare', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const b = req.body || {}; const campaign = campaignOf(b.campaign); if (!campaign) return res.status(400).json({ error: 'Falta campaign' });
-  try { res.json(await vip.prepare(s, { campaign, limit: Math.min(Number(b.limit) || 50, 300), percent: Number(b.percent) || 15, endDate: b.endDate, prefix: b.prefix || 'GRACIAS', months: Number(b.months) || 0 })); }
+  try { res.json(await vip.prepare(s, { campaign, limit: Math.min(Number(b.limit) || 50, 300), percent: Number(b.percent) || 15, endDate: b.endDate, prefix: b.prefix || 'GRACIAS', months: Number(b.months) || 0, customers: Array.isArray(b.customers) ? b.customers : undefined })); }
   catch (e) { res.status(400).json({ error: e.message }); }
 }));
 admin.get('/stores/:id/vip-gift/:campaign', asyncH(async (req, res) => {
@@ -624,19 +624,28 @@ admin.get('/stores/:id/vip-gift/:campaign/preview', asyncH(async (req, res) => {
   const rows = await vip.list(s, campaignOf(req.params.campaign));
   const r = rows.find((x) => x.email === String(req.query.email || '').toLowerCase()) || rows[0];
   if (!r) return res.status(404).send('Sin cupones');
-  res.type('html').send(vip.emailHtml(s, r));
+  res.type('html').send(vip.emailHtml(s, r, { theme: req.query.theme === 'navidad' ? 'navidad' : '' }));
 }));
 admin.post('/stores/:id/vip-gift/:campaign/send', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const b = req.body || {};
-  res.json(await vip.send(s, campaignOf(req.params.campaign), { email: b.email !== false, whatsapp: b.whatsapp !== false, only: Array.isArray(b.only) ? b.only.map((x) => String(x).toLowerCase()) : undefined }));
+  res.json(await vip.send(s, campaignOf(req.params.campaign), { email: b.email !== false, whatsapp: b.whatsapp !== false, only: Array.isArray(b.only) ? b.only.map((x) => String(x).toLowerCase()) : undefined, cfg: { theme: b.theme === 'navidad' ? 'navidad' : '' } }));
+}));
+// Programa el envío del regalo (lo manda el reloj de la app a esa hora)
+admin.post('/stores/:id/vip-gift/:campaign/schedule', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  try { res.json(b.cancel ? await vip.cancelSchedule(s, campaignOf(req.params.campaign)) : await vip.scheduleSend(s, campaignOf(req.params.campaign), { at: b.at, only: Array.isArray(b.only) ? b.only : undefined, email: b.email !== false, whatsapp: b.whatsapp !== false, theme: b.theme })); }
+  catch (e) { res.status(400).json({ error: e.message }); }
 }));
 // Prueba: manda el mail de un cliente de la campaña a otra dirección
 admin.post('/stores/:id/vip-gift/:campaign/test', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   const rows = await vip.list(s, campaignOf(req.params.campaign));
   if (!rows[0] || !req.body || !req.body.to) return res.status(400).json({ error: 'Falta destinatario o cupones' });
-  await require('./messaging').sendEmail(s.id, String(req.body.to), '[Prueba] Te regalamos ' + Math.round(rows[0].percent) + '% OFF 💙', vip.emailHtml(s, rows[0]), 'vip_gift_test');
+  const cfg = { theme: req.body.theme === 'navidad' ? 'navidad' : '' };
+  const r0 = rows.find((x) => x.email === String(req.body.email || '').toLowerCase()) || rows[0];
+  await require('./messaging').sendEmail(s.id, String(req.body.to), '[Prueba] ' + (cfg.theme ? 'Gracias por este año: te dejamos un regalo 🎁' : 'Te regalamos ' + Math.round(r0.percent) + '% OFF 💙'), vip.emailHtml(s, r0, cfg), 'vip_gift_test');
   res.json({ ok: true });
 }));
 

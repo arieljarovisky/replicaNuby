@@ -17,7 +17,9 @@ function ensureTable() {
       code TEXT, coupon_id BIGINT, percent NUMERIC, end_date TEXT,
       email_sent_at TIMESTAMPTZ, wa_sent_at TIMESTAMPTZ, error TEXT, used_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      PRIMARY KEY (store_id, campaign, email))`);
+      PRIMARY KEY (store_id, campaign, email));
+    ALTER TABLE vip_gifts ADD COLUMN IF NOT EXISTS send_at TIMESTAMPTZ;
+    ALTER TABLE vip_gifts ADD COLUMN IF NOT EXISTS send_opts JSONB;`);
   return ready;
 }
 
@@ -70,18 +72,28 @@ async function createCoupon(store, prefix, percent, endDate) {
 }
 
 // Crea los cupones de la campaña (no repite clientes que ya tienen el suyo)
-async function prepare(store, { campaign, limit = 50, percent = 15, endDate, prefix = 'GRACIAS', months = 0 }) {
+// customers (opcional): lista elegida a mano [{ email, name, phone, total, orders }]; si no, los que más gastaron
+async function prepare(store, { campaign, limit = 50, percent = 15, endDate, prefix = 'GRACIAS', months = 0, customers }) {
   await ensureTable();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(endDate || ''))) throw new Error('Falta la fecha de vencimiento (AAAA-MM-DD)');
   if (!(percent > 0 && percent <= 100)) throw new Error('Porcentaje inválido');
   const pre = String(prefix).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) + String(Math.round(percent));
-  const { list } = await topCustomers(store, months);
-  const top = list.slice(0, limit);
+  let top;
+  if (Array.isArray(customers) && customers.length) {
+    const seen = new Set();
+    top = customers.map((c) => ({ email: String(c.email || '').trim().toLowerCase(), name: String(c.name || '').slice(0, 120), phone: String(c.phone || '').replace(/[^\d+]/g, '').slice(0, 20), total: Number(c.total) || 0, orders: Number(c.orders) || 0 }))
+      .filter((c) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email) && !seen.has(c.email) && seen.add(c.email)).slice(0, 300);
+  } else top = (await topCustomers(store, months)).list.slice(0, limit);
   const created = [], errors = [];
   for (let i = 0; i < top.length; i++) {
     const c = top[i];
     const ex = (await query('SELECT code FROM vip_gifts WHERE store_id=$1 AND campaign=$2 AND email=$3', [store.id, campaign, c.email])).rows[0];
-    if (ex && ex.code) continue;
+    if (ex && ex.code) {
+      // Ya tenía su cupón: se conserva el código y se actualizan sus datos y su puesto
+      await query(`UPDATE vip_gifts SET name=COALESCE(NULLIF($4,''),name), phone=COALESCE(NULLIF($5,''),phone), rank=$6, total=$7, orders=$8 WHERE store_id=$1 AND campaign=$2 AND email=$3`,
+        [store.id, campaign, c.email, c.name, c.phone, i + 1, c.total, c.orders]);
+      continue;
+    }
     try {
       const cp = await createCoupon(store, pre, percent, endDate);
       await query(`INSERT INTO vip_gifts (store_id, campaign, email, name, phone, rank, total, orders, code, coupon_id, percent, end_date)
@@ -103,7 +115,21 @@ function vars(store, r) {
   return { name: firstName(r.name) || 'Hola', percent: Math.round(Number(r.percent)) + '%', code: r.code, until: fmtDate(r.end_date), url: tn.storeUrl(store) || '' };
 }
 
+// Diseño navideño (el mismo de Campañas): agradecimiento por el año + cupón personal
+function xmasEmailHtml(store, r, cfg = {}) {
+  const v = vars(store, r);
+  const c = { id: 0, name: 'regalo-mejores-clientes', data: { email: {
+    theme: 'navidad',
+    title: cfg.title || '¡Gracias por elegirnos este año!',
+    text: cfg.text || `Hola ${v.name === 'Hola' ? '' : v.name},\n\nEste año fuiste de las personas que más nos eligieron, y queremos agradecértelo de corazón. Por eso te preparamos un regalo de Navidad: ${v.percent} OFF en toda la tienda, con un código que es solo tuyo.\n\nUsalo para los regalos de las fiestas o para darte un gusto. ¡Gracias por acompañarnos!`,
+    coupon: v.code, couponPct: Math.round(Number(r.percent)),
+    couponText: `Código personal de un solo uso, vale hasta el ${v.until}. Ingresalo en el carrito, donde dice "Cupón de descuento". No se suma a otras promociones.`,
+    button: 'Elegir mi regalo', url: v.url
+  } } };
+  return require('./campaigns').emailHtml(store, c, { name: r.name }, null);
+}
 function emailHtml(store, r, cfg = {}) {
+  if (cfg.theme === 'navidad') return xmasEmailHtml(store, r, cfg);
   const v = vars(store, r);
   const sname = escH(store.name || 'Lupo');
   return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:30px 26px;color:#222;text-align:center">
@@ -127,7 +153,7 @@ async function send(store, campaign, { email = true, whatsapp = true, only, cfg 
     const v = vars(store, r);
     const errs = [];
     if (email && !r.email_sent_at) {
-      try { await msg.sendEmail(store.id, r.email, cfg.subject || `${v.name}, te regalamos ${v.percent} OFF 💙`, emailHtml(store, r, cfg), 'vip_gift'); out.email++; await query('UPDATE vip_gifts SET email_sent_at=now() WHERE store_id=$1 AND campaign=$2 AND email=$3', [store.id, campaign, r.email]); }
+      try { await msg.sendEmail(store.id, r.email, cfg.subject || (cfg.theme === 'navidad' ? `${v.name === 'Hola' ? 'Gracias' : v.name + ', gracias'} por este año: te dejamos un regalo 🎁` : `${v.name}, te regalamos ${v.percent} OFF 💙`), emailHtml(store, r, cfg), 'vip_gift'); out.email++; await query('UPDATE vip_gifts SET email_sent_at=now() WHERE store_id=$1 AND campaign=$2 AND email=$3', [store.id, campaign, r.email]); }
       catch (e) { errs.push('Email: ' + e.message); }
     }
     if (whatsapp && !r.wa_sent_at) {
@@ -146,6 +172,41 @@ async function send(store, campaign, { email = true, whatsapp = true, only, cfg 
   return out;
 }
 
+// Envío programado: marca a quiénes y cuándo; el reloj de la app lo manda a la hora
+async function scheduleSend(store, campaign, { at, only, email = true, whatsapp = true, theme = '' }) {
+  await ensureTable();
+  const when = new Date(at);
+  if (isNaN(when)) throw new Error('Fecha y hora inválidas');
+  const emails = Array.isArray(only) ? only.map((x) => String(x).toLowerCase()) : null;
+  const r = await query(`UPDATE vip_gifts SET send_at=$3, send_opts=$4 WHERE store_id=$1 AND campaign=$2 AND code IS NOT NULL
+      AND ($5::text[] IS NULL OR email = ANY($5)) RETURNING email`,
+    [store.id, campaign, when.toISOString(), JSON.stringify({ email: !!email, whatsapp: !!whatsapp, theme: theme === 'navidad' ? 'navidad' : '' }), emails]);
+  return { scheduled: r.rowCount, at: when.toISOString() };
+}
+async function cancelSchedule(store, campaign) {
+  await ensureTable();
+  const r = await query('UPDATE vip_gifts SET send_at=NULL WHERE store_id=$1 AND campaign=$2 AND send_at IS NOT NULL', [store.id, campaign]);
+  return { cancelled: r.rowCount };
+}
+let sending = false;
+async function sendDue() {
+  if (sending) return; sending = true;
+  try {
+    await ensureTable();
+    const due = (await query(`SELECT store_id, campaign, send_opts, array_agg(email) AS emails FROM vip_gifts
+        WHERE send_at IS NOT NULL AND send_at <= now() GROUP BY store_id, campaign, send_opts`)).rows;
+    for (const d of due) {
+      // Se saca de la cola antes de mandar: cada persona recibe un solo intento automático
+      await query('UPDATE vip_gifts SET send_at=NULL WHERE store_id=$1 AND campaign=$2 AND email = ANY($3)', [d.store_id, d.campaign, d.emails]);
+      const store = (await query('SELECT * FROM stores WHERE id=$1', [d.store_id])).rows[0];
+      if (!store) continue;
+      const o = d.send_opts || {};
+      const out = await send(store, d.campaign, { email: o.email !== false, whatsapp: o.whatsapp !== false, only: d.emails, cfg: { theme: o.theme || '' } });
+      console.log('Regalo programado enviado', d.store_id, d.campaign, JSON.stringify({ email: out.email, whatsapp: out.whatsapp, errores: out.errors.length }));
+    }
+  } finally { sending = false; }
+}
+
 // Qué cupones ya se usaron en pedidos pagados
 async function usage(store, campaign) {
   const rows = await list_(store, campaign);
@@ -162,4 +223,4 @@ async function usage(store, campaign) {
   return { rows: rows.map((r) => ({ ...r, usedOrder: usedBy[r.email] || null })), used, revenue };
 }
 
-module.exports = { topCustomers, prepare, list: list_, send, emailHtml, usage, TPL };
+module.exports = { topCustomers, prepare, list: list_, send, emailHtml, usage, TPL, scheduleSend, cancelSchedule, sendDue };

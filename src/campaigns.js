@@ -464,6 +464,7 @@ function start() {
   setTimeout(() => tick().catch(() => {}), 5000);
   setTimeout(() => seedChristmas().catch((e) => console.warn('navidad', e.message)), 8000);
   setInterval(() => tick().catch((e) => console.warn('campañas', e.message)), 60000);
+  setInterval(() => vip.sendDue().catch((e) => console.warn('regalo programado', e.message)), 60000);
 }
 
 /* ---------------- Resultados ---------------- */
