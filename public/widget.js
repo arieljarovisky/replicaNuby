@@ -2254,7 +2254,9 @@
       $$('.tw-up').forEach(function (n) { n.remove(); });
       if (sub <= 0 || left <= 0) return;
       if (!items) { load(); return; }
-      var pool = inCart(items);
+      // Solo complementos baratos (hasta el 40% del monto del envío gratis): medias, bombachas, bóxers…
+      var cap = goal * (Number(cb.upsellMaxShare) || 0.4);
+      var pool = inCart(items).filter(function (p) { return p.priceValue > 0 && p.priceValue <= cap; });
       var above = pool.filter(function (p) { return p.priceValue >= left; }).sort(function (a, b) { return a.priceValue - b.priceValue; });
       var below = pool.filter(function (p) { return p.priceValue < left; }).sort(function (a, b) { return b.priceValue - a.priceValue; });
       var pick = above.slice(0, 3).concat(below).slice(0, 3);
@@ -2263,7 +2265,7 @@
         var box = el('div', { 'class': 'tw-up tw-root' });
         box.innerHTML = '<div class="tw-up-t">' + esc(String(cb.upsellTitle || '').replace('{amount}', money0(Math.ceil(left)))) + '</div><div class="tw-up-row">' +
           pick.map(function (p) {
-            return '<a class="tw-up-c" href="' + esc(safeUrl(p.url)) + '" data-id="' + esc(p.id) + '">' + (safeUrl(p.image) ? '<img src="' + esc(p.image) + '" alt="" loading="lazy">' : '') +
+            return '<a class="tw-up-c" href="' + esc(safeUrl(p.url)) + '" data-id="' + esc(p.id) + '">' + (safeUrl(p.image) ? '<img src="' + esc(String(p.image).replace(/-1024-1024(\.\w+)$/, '-240-0$1')) + '" alt="" loading="lazy">' : '') +
               '<span class="tw-up-n">' + esc(p.name) + '</span><b>' + esc(p.price) + '</b>' + (p.priceValue >= left ? '<small>🚚 Con esto llegás</small>' : '') + '</a>';
           }).join('') + '</div>';
         $$('.tw-up-c', box).forEach(function (a) { a.addEventListener('click', function () { emit('upsell_click', { product: a.getAttribute('data-id') }); }); });
