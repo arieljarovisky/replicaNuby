@@ -244,7 +244,7 @@ app.get('/w/:storeId.js', asyncH(async (req, res) => {
 
 app.use('/api', cors);
 
-const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal']);
+const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal', 'size_missing', 'upsell_click', 'home_cat']);
 
 app.post('/api/e', rateLimit(240), asyncH(async (req, res) => {
   let body = req.body;
@@ -323,6 +323,15 @@ app.get('/api/products', rateLimit(60), asyncH(async (req, res) => {
   const ids = String(req.query.ids || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,15}$/.test(x));
   res.set('Cache-Control', 'public, max-age=600');
   res.json(await sf.products(store, ids));
+}));
+
+app.get('/api/upsell', rateLimit(60), asyncH(async (req, res) => {
+  const store = await getStore(req.query.s);
+  if (!store) return res.sendStatus(404);
+  let list = [];
+  try { list = await sf.upsell(store); } catch (e) { console.warn('upsell', e.message); }
+  res.set('Cache-Control', 'public, max-age=600');
+  res.json(list);
 }));
 
 app.get('/api/product-tags', rateLimit(60), asyncH(async (req, res) => {

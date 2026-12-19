@@ -301,4 +301,34 @@ async function categories(store) {
   });
 }
 
-module.exports = { handleLead, scratchPrize, createCoupon, liveViewers, recentSales, products, productTags, productNames, productCategories, categories, DEFAULT_PRIZES };
+// Productos para completar el envío gratis: publicados, con stock y por debajo del monto
+async function upsell(store) {
+  if (!store.access_token) return [];
+  const goal = Number((((store.config || {}).freeShip) || {}).threshold) || 0;
+  return cached(`upsell:${store.id}`, 30 * 60000, async () => {
+    const out = [];
+    for (let page = 1; page <= 10; page++) {
+      let list;
+      try { list = await tn.get(store, `/products?per_page=200&page=${page}&published=true&fields=id,name,handle,canonical_url,images,variants,published`); } catch (e) { break; }
+      if (!Array.isArray(list) || !list.length) break;
+      list.forEach((p) => {
+        if (p.published === false) return;
+        const vs = (p.variants || []).filter((v) => v.stock == null || Number(v.stock) > 0);
+        if (!vs.length) return;
+        const prices = vs.map((v) => Number(v.promotional_price) || Number(v.price)).filter((n) => n > 0);
+        if (!prices.length) return;
+        const price = Math.min(...prices);
+        if (goal && price >= goal) return;
+        out.push({
+          id: String(p.id), name: tn.pickLang(p.name), price: money(price), priceValue: price,
+          image: (p.images && p.images[0] && p.images[0].src) || '',
+          url: p.canonical_url || (tn.storeUrl(store) ? `${tn.storeUrl(store)}/productos/${tn.pickLang(p.handle)}/` : '')
+        });
+      });
+      if (list.length < 200) break;
+    }
+    return out;
+  });
+}
+
+module.exports = { upsell, handleLead, scratchPrize, createCoupon, liveViewers, recentSales, products, productTags, productNames, productCategories, categories, DEFAULT_PRIZES };

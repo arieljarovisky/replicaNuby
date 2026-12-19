@@ -166,7 +166,11 @@ async function sync(store) {
   const delay = Math.min(60, Math.max(1, Number(cfg.delayDays) || 7));
   const enabledAt = cfg.enabledAt ? Date.parse(cfg.enabledAt) : Date.now();
   // Al activarlo se incluyen los pedidos de los últimos N días (los que ya "tocaban"); nunca más viejos
-  const since = new Date(Math.max(enabledAt - delay * 86400000, Date.now() - (delay + 30) * 86400000)).toISOString();
+  let sinceMs = Math.max(enabledAt - delay * 86400000, Date.now() - (delay + 30) * 86400000);
+  // Opcional: pedir opinión también a compradores anteriores (hasta 120 días atrás)
+  const back = Math.min(120, Math.max(0, Number(cfg.backfillDays) || 0));
+  if (back) sinceMs = Math.min(sinceMs, Date.now() - back * 86400000);
+  const since = new Date(sinceMs).toISOString();
   let found = 0;
   for (let page = 1; page <= 5; page++) {
     let list;
@@ -194,6 +198,9 @@ async function sync(store) {
   }
   const ch = channels(cfg);
   if (!ch.email && !ch.whatsapp) return { found, sent: 0 };
+  // Solo se envía en horario razonable para el cliente (9 a 21 h de Argentina)
+  const hourAR = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires', hour: 'numeric', hour12: false })) % 24;
+  if (hourAR < 9 || hourAR >= 21) return { found, sent: 0, waiting: 'fuera de horario' };
   const { rows } = await query(`SELECT * FROM review_requests WHERE store_id=$1 AND status='pending' AND send_after <= now() ORDER BY send_after LIMIT 40`, [store.id]);
   let sent = 0;
   for (const row of rows) {
