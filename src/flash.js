@@ -17,6 +17,12 @@ function cfgOf(store) {
   return c;
 }
 // El descuento se cobra solo cuando la sección está publicada para todos (en "Solo yo" no se cobra a nadie)
+// % que rige ahora: si se cambian los topes en el panel, se aplican enseguida a las ofertas del día
+function effectivePct(cfg, row) {
+  const stored = Number(row.pct) || 0;
+  if (row.role === 'gancho') return Math.min(cfg.hookPct, cfg.maxPct);
+  return Math.max(cfg.minPct, Math.min(cfg.maxPct, stored));
+}
 function charging(store) { const c = cfgOf(store); return !!(c.enabled && c.audience !== 'test' && c.applyDiscount !== false); }
 
 const arDay = (ms = Date.now()) => new Date(ms - 3 * 3600000).toISOString().slice(0, 10);
@@ -248,11 +254,13 @@ const cache = new Map();
 async function todayMap(store) {
   const day = arDay();
   const c = cache.get(String(store.id));
-  if (c && c.day === day && Date.now() - c.t < 60000) return c.map;
-  const { rows } = await query('SELECT product_id::text AS id, pct FROM flash_deals WHERE store_id=$1 AND day=$2', [store.id, day]);
+  const k = JSON.stringify([cfgOf(store).minPct, cfgOf(store).maxPct, cfgOf(store).hookPct]);
+  if (c && c.day === day && c.key === k && Date.now() - c.t < 60000) return c.map;
+  const { rows } = await query('SELECT product_id::text AS id, pct, role FROM flash_deals WHERE store_id=$1 AND day=$2', [store.id, day]);
+  const cfg = cfgOf(store);
   const map = {};
-  rows.forEach((r) => { map[r.id] = Number(r.pct); });
-  cache.set(String(store.id), { day, t: Date.now(), map });
+  rows.forEach((r) => { map[r.id] = effectivePct(cfg, r); });
+  cache.set(String(store.id), { day, t: Date.now(), map, key: JSON.stringify([cfg.minPct, cfg.maxPct, cfg.hookPct]) });
   return map;
 }
 
@@ -265,7 +273,8 @@ async function publicDeals(store) {
   if (!cfg.enabled || !store.access_token) return { items: [] };
   const day = arDay();
   const c = pubCache.get(String(store.id));
-  if (c && c.day === day && Date.now() - c.t < 5 * 60000) return c.v;
+  const ck = JSON.stringify(cfg);
+  if (c && c.day === day && c.ck === ck && Date.now() - c.t < 5 * 60000) return c.v;
   try { await ensureToday(store); } catch (e) { console.warn('flash generar', store.id, e.message); }
   const { rows } = await query('SELECT * FROM flash_deals WHERE store_id=$1 AND day=$2 ORDER BY position', [store.id, day]);
   const items = [];
@@ -275,7 +284,7 @@ async function publicDeals(store) {
     const info = p ? productInfo(store, p) : null;
     if (p && (p.published === false || !info.variantsInStock)) continue; // se agotó o se despublicó: sale de la sección
     const price = (info && info.price) || Number(r.price);
-    const pct = Number(r.pct);
+    const pct = effectivePct(cfg, r);
     const flash = Math.round(price * (1 - pct / 100) * 100) / 100;
     items.push({
       id: String(r.product_id), name: (info && info.name) || r.name, url: (info && info.url) || '', image: (info && info.image) || '',
@@ -284,7 +293,7 @@ async function publicDeals(store) {
     });
   }
   const v = { day, endsAt: endOfDay(day), items };
-  pubCache.set(String(store.id), { day, t: Date.now(), v });
+  pubCache.set(String(store.id), { day, t: Date.now(), v, ck });
   return v;
 }
 
@@ -310,7 +319,7 @@ async function adminView(store) {
   const out = rows.map((r) => {
     const s = r.stats || {};
     const res = byDay[r.day + ':' + r.product_id] || { units: 0, revenue: 0 };
-    return { ...r, pct: Number(r.pct), price: Number(r.price), stats: s, units: res.units, revenue: res.revenue, avgPerDay: s.units30 != null ? Math.round(s.units30 / 30 * 10) / 10 : null };
+    return { ...r, pct: effectivePct(cfgOf(store), r), price: Number(r.price), stats: s, units: res.units, revenue: res.revenue, avgPerDay: s.units30 != null ? Math.round(s.units30 / 30 * 10) / 10 : null };
   });
   return { day, endsAt: endOfDay(day), charging: charging(store), today: out.filter((r) => r.day === day), history: out.filter((r) => r.day !== day), lastRun: lastRun.get(String(store.id)) || null };
 }
