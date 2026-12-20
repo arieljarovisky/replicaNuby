@@ -839,12 +839,21 @@
     return postJSON('/api/lead', data);
   }
   // Raspá primero: pedimos el premio al abrir (o reusamos el que ya rasparon)
+  // Aclaración del premio (ej. "+5% EXTRA" → "20% OFF en tu primera compra"), cargada en el premio
+  function noteOf(r) {
+    if (!r) return '';
+    if (r.note) return String(r.note);
+    var list = (C.popup && C.popup.prizes) || [], p = list[r.index];
+    return p && p.label === r.label && p.note ? String(p.note) : '';
+  }
   function getScratch(cfg, variant, prizes) {
     var saved = store.get('scr');
-    if (saved && saved.label != null && !PREVIEW) return Promise.resolve(saved);
+    // Si cambiaron los premios desde que la raspó, se descarta y se pide de nuevo
+    var cur = saved && prizes[saved.index];
+    if (saved && saved.label != null && !PREVIEW && cur && cur.label === saved.label) return Promise.resolve(saved);
     if (!SERVER || PREVIEW) {
       var i = pickPrize(prizes), p = prizes[i] || {};
-      return Promise.resolve({ index: i, label: p.label || '', none: p.type === 'none', token: '' });
+      return Promise.resolve({ index: i, label: p.label || '', note: p.note || '', none: p.type === 'none', token: '' });
     }
     return postJSON('/api/scratch', { variant: variant }).then(function (r) { store.set('scr', r); return r; });
   }
@@ -965,7 +974,7 @@
           submit.textContent = 'Quiero recibir promos';
         } else {
           title.textContent = '¡Ganaste ' + pre.label + '!';
-          sub.textContent = 'Dejanos tu email para recibir tu código y usarlo en tu compra.';
+          sub.textContent = (noteOf(pre) ? noteOf(pre) + '. ' : '') + 'Dejanos tu email para recibir tu código y usarlo en tu compra.';
           submit.textContent = 'Quiero mi descuento';
         }
         form.style.display = '';
@@ -973,7 +982,7 @@
       };
       getScratch(cfg, variant, prizes).then(function (r) {
         pre = r;
-        var html = r.none ? '<b>😅</b><span>Seguí participando</span>' : '<b>' + esc(r.label) + '</b><span>¡Es tuyo!</span>';
+        var html = r.none ? '<b>😅</b><span>Seguí participando</span>' : '<b>' + esc(r.label) + '</b><span>' + esc(noteOf(r) || '¡Es tuyo!') + '</span>';
         stage.innerHTML = '';
         if (r.revealed) { // ya la había raspado: se muestra descubierta
           stage.appendChild(el('div', { 'class': 'tw-scratch' }, [el('div', { 'class': 'tw-scratch-prize', html: html })]));
@@ -1013,7 +1022,7 @@
         sub.textContent = 'En breve te enviamos tu código de descuento por email.';
       } else {
         title.textContent = mode === 'coupon' ? '¡Listo! Acá está tu descuento' : '¡Ganaste ' + res.label + '!';
-        sub.textContent = 'Usá este código al finalizar tu compra:';
+        sub.textContent = (noteOf(res) ? noteOf(res) + '. ' : '') + 'Usá este código al finalizar tu compra:';
         body.appendChild(codeBox(res.code));
         if (res.expires) body.appendChild(el('div', { 'class': 'tw-exp', text: 'Válido hasta el ' + new Date(res.expires).toLocaleDateString('es-AR') + ' · un solo uso' }));
       }
@@ -1042,7 +1051,7 @@
           setTimeout(function () { showResult(res); }, 4700);
         } else if (mode === 'scratch') {
           stage.innerHTML = '';
-          var html = res.none || !res.code ? '<b>😅</b><span>Seguí participando</span>' : '<b>' + esc(res.label) + '</b><span>¡Es tuyo!</span>';
+          var html = res.none || !res.code ? '<b>😅</b><span>Seguí participando</span>' : '<b>' + esc(res.label) + '</b><span>' + esc(noteOf(res) || '¡Es tuyo!') + '</span>';
           stage.appendChild(scratchCard(html, function () { emit('scratch_reveal', null); showResult(res); }));
           title.textContent = 'Raspá la tarjeta 👆'; sub.textContent = 'Pasá el dedo o el mouse para descubrir tu premio.';
         } else {

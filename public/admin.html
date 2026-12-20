@@ -271,7 +271,8 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
           { k: 'prizes', t: 'rows', full: 1, add: { label: 'Nuevo premio', type: 'percentage', value: 10, weight: 10, color: '#888888', code: '' }, chances: true, cols: [
             { k: 'label', l: 'Nombre', t: 'text', w: '1.3fr' },
             { k: 'type', l: 'Tipo', t: 'select', o: [['percentage', '% de descuento'], ['absolute', '$ de descuento'], ['shipping', 'Envío gratis'], ['none', 'Sin premio']], w: '1.3fr' },
-            { k: 'value', l: 'Valor', t: 'number', w: '.7fr' }, { k: 'weight', l: 'Probabilidad', t: 'number', w: '.8fr' }, { k: 'color', l: 'Color', t: 'color', w: '58px' }] }] },
+            { k: 'value', l: 'Valor', t: 'number', w: '.7fr' }, { k: 'weight', l: 'Probabilidad', t: 'number', w: '.8fr' }, { k: 'color', l: 'Color', t: 'color', w: '58px' },
+            { k: 'note', l: 'Aclaración (opcional)', t: 'text', w: '1.4fr' }] }] },
         { t: 'Cupones automáticos', d: 'Se crea un código único, de un solo uso y con vencimiento, en Descuentos → Cupones de tu tienda. También se lo mandamos por email al cliente.', fields: [
           { k: 'coupon.auto', l: 'Crear un cupón único por cliente', t: 'bool', full: 1 },
           { k: 'coupon.prefix', l: 'Prefijo del código', t: 'text', help: 'Ej. REGALO → REGALO7K3F9Q' }, { k: 'coupon.days', l: 'Vence en (días)', t: 'number' },

@@ -66,12 +66,13 @@ async function createCoupon(store, prize, cc = {}) {
   throw new Error('No se pudo crear el cupón');
 }
 
-function couponEmail(store, label, code, expires) {
+function couponEmail(store, label, code, expires, note) {
   const name = String(store.name || '').replace(/[<>]/g, '');
   const domain = tn.storeUrl(store);
   const exp = expires ? new Date(expires).toLocaleDateString('es-AR') : '';
   return `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:28px;color:#222;text-align:center">
     <h2 style="margin:0 0 8px">¡Ganaste ${String(label).replace(/[<>]/g, '')}!</h2>
+    ${note ? `<p style="font-size:16px;font-weight:bold;margin:0 0 10px">${String(note).replace(/[<>]/g, '')}</p>` : ''}
     <p style="font-size:15px;margin:0 0 18px">Usá este código al finalizar tu compra${exp ? ` antes del ${exp}` : ''}:</p>
     <div style="display:inline-block;border:2px dashed #222;border-radius:10px;padding:12px 22px;font-size:22px;font-weight:bold;letter-spacing:2px">${code}</div>
     ${domain ? `<p style="margin:24px 0"><a href="${domain}" style="background:#222;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Ir a la tienda</a></p>` : ''}
@@ -110,7 +111,7 @@ function scratchPrize(store, b) {
   const { variant, prizes } = popupSetup(store, b && b.variant);
   if (!prizes.length) throw new Error('No hay premios configurados');
   const index = pickIndex(prizes);
-  return { index, label: prizes[index].label, none: prizes[index].type === 'none', token: prizeToken(store.id, variant, index) };
+  return { index, label: prizes[index].label, note: prizes[index].note || '', none: prizes[index].type === 'none', token: prizeToken(store.id, variant, index) };
 }
 
 async function handleLead(store, b) {
@@ -149,13 +150,13 @@ async function handleLead(store, b) {
   );
 
   if (code && msg.emailConfigured()) {
-    msg.sendEmail(store.id, email, `Tu código de ${prize.label}`, couponEmail(store, prize.label, code, expires), 'coupon').catch(() => {});
+    msg.sendEmail(store.id, email, `Tu código de ${prize.note || prize.label}`, couponEmail(store, prize.label, code, expires, prize.note), 'coupon').catch(() => {});
   }
   const hook = cfg.forwardWebhook;
   if (hook && /^https:\/\//.test(hook)) {
     fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, name: b.name || '', phone: b.phone || '', prize: prize.label, code, store: store.id, date: new Date().toISOString() }) }).catch(() => {});
   }
-  return { index, label: prize.label, code, expires, none };
+  return { index, label: prize.label, note: prize.note || '', code, expires, none };
 }
 
 /* ---------- caches simples en memoria ---------- */
