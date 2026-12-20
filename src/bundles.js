@@ -59,6 +59,8 @@ function linesWithPromo(body, promotionId) {
 }
 
 // Calcula los comandos para Tiendanube. null = no hay nada que hacer (respondemos 204)
+// Usa una sola promoción para la promo por cantidad y las ofertas relámpago: cada línea lleva un solo
+// descuento, el mayor de los dos, así nunca se suman entre sí.
 async function evaluate(store, body) {
   const pid = store.bundle_promotion_id;
   if (!pid) return null;
@@ -69,16 +71,27 @@ async function evaluate(store, body) {
   const tiers = tiersOf(cfg);
   const apply = [];
 
-  if (cfg.enabled && cfg.applyDiscount && tiers.length) {
-    const inScope = await scopeTest(store, cfg);
-    // Se suman todas las unidades del mismo producto, aunque sean de distinto talle o color
-    const totals = {};
-    products.forEach((p) => { if (inScope(p.product_id)) totals[p.product_id] = (totals[p.product_id] || 0) + (Number(p.quantity) || 0); });
-    products.forEach((p) => {
-      const t = totals[p.product_id] != null ? bestTier(tiers, totals[p.product_id]) : null;
-      if (t) apply.push({ line_item: String(p.id), discount_specs: { type: 'percentage', amount: t.pct.toFixed(2) } });
-    });
-  }
+  // % de oferta relámpago de hoy por producto
+  const flash = require('./flash');
+  let flashMap = {};
+  if (flash.charging(store)) { try { flashMap = await flash.todayMap(store); } catch (e) { flashMap = {}; } }
+
+  const bundleOn = cfg.enabled && cfg.applyDiscount && tiers.length;
+  const inScope = bundleOn ? await scopeTest(store, cfg) : () => false;
+  // Se suman todas las unidades del mismo producto, aunque sean de distinto talle o color
+  const totals = {};
+  products.forEach((p) => { if (inScope(p.product_id)) totals[p.product_id] = (totals[p.product_id] || 0) + (Number(p.quantity) || 0); });
+  let usedFlash = false, usedBundle = false;
+  products.forEach((p) => {
+    const t = totals[p.product_id] != null ? bestTier(tiers, totals[p.product_id]) : null;
+    const b = t ? t.pct : 0;
+    const f = Number(flashMap[String(p.product_id)]) || 0;
+    const pct = Math.max(b, f);
+    if (pct > 0 && pct < 100) {
+      if (f >= b) usedFlash = true; else usedBundle = true;
+      apply.push({ line_item: String(p.id), discount_specs: { type: 'percentage', amount: pct.toFixed(2) } });
+    }
+  });
 
   const applied = new Set(apply.map((a) => a.line_item));
   // Solo líneas que siguen en el carrito: un comando inválido hace que Tiendanube borre todos los descuentos
@@ -86,9 +99,12 @@ async function evaluate(store, body) {
   const remove = [...current].filter((l) => !applied.has(l) && inCart.has(l));
   const commands = [];
   if (apply.length) {
+    const fText = String(flash.cfgOf(store).discountText || 'Oferta relámpago');
+    const bText = String(cfg.discountText || 'Promo por cantidad');
+    const text = usedFlash && usedBundle ? fText + ' y ' + bText.toLowerCase() : usedFlash ? fText : bText;
     commands.push({ command: 'create_or_update_discount', specs: {
       promotion_id: pid, currency: body.currency || 'ARS',
-      display_text: { 'es-ar': String(cfg.discountText || 'Promo por cantidad').slice(0, 80) },
+      display_text: { 'es-ar': text.slice(0, 80) },
       line_items: apply
     } });
   }

@@ -393,6 +393,33 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
         { k: 'compactCookie', l: 'Aviso de cookies en una línea', t: 'bool', full: 1 },
         { k: 'shipTag', l: 'En "Lleva 2 / Lleva 3", avisar cuando ya tiene envío gratis', t: 'bool', full: 1 },
         { k: 'shipTagText', l: 'Texto del aviso', t: 'text', when: ['shipTag', true] }] }] },
+    { key: 'flash', icon: '⚡', title: 'Ofertas relámpago', group: 'Inicio de la tienda', page: 'home', custom: 'flash',
+      desc: 'Todos los días a la medianoche elige solos unos productos con descuento: los que tienen mucho stock y se venden poco, los que miran mucho y no agregan al carrito, y uno de los más vendidos como gancho.',
+      sections: [
+        { t: 'Cómo elige', d: 'No repite un producto hasta que pasan los días de descanso, deja afuera los que tienen pocos talles con stock y aprende de cómo vendió cada uno en ofertas anteriores.', fields: [
+          { k: 'count', l: 'Productos por día', t: 'number', help: 'Entre 1 y 8. Recomendado: 4' },
+          { k: 'cooldownDays', l: 'Días de descanso antes de repetir un producto', t: 'number' },
+          { k: 'minPct', l: 'Descuento mínimo (%)', t: 'number' }, { k: 'maxPct', l: 'Descuento máximo (%)', t: 'number', help: 'Más descuento a los que más necesitan moverse' },
+          { k: 'hook', l: 'Sumar un más vendido como gancho', t: 'bool' }, { k: 'hookPct', l: 'Descuento del gancho (%)', t: 'number', when: ['hook', true] },
+          { k: 'minStock', l: 'Stock mínimo del producto (unidades)', t: 'number' }, { k: 'minPrice', l: 'Precio mínimo ($, 0 = sin mínimo)', t: 'number' },
+          { k: 'skipOnSale', l: 'No elegir productos que ya tienen precio promocional', t: 'bool', full: 1 },
+          { k: 'exclude', t: 'rows', full: 1, add: { productId: '' }, cols: [{ k: 'productId', l: 'Productos que nunca entran', t: 'product', w: '1fr' }] }] },
+        { t: 'Cobrar el descuento en el carrito', d: 'Usa la misma conexión que la promo por cantidad. Cada producto lleva un solo descuento, el mayor entre la oferta y "Lleva 2/3": nunca se suman. Con el widget en "Solo yo" no se cobra a nadie.', fields: [
+          { k: 'applyDiscount', l: 'Cobrar el descuento en el carrito', t: 'bool', full: 1 },
+          { k: 'discountText', l: 'Nombre del descuento en el carrito', t: 'text', full: 1 }] },
+        { t: 'Dónde se ve', fields: [
+          { k: 'position', l: 'Sección en el inicio', t: 'select', o: [['top', 'Arriba, debajo de las categorías'], ['beforeFooter', 'Antes del pie de página'], ['custom', 'Antes de una sección (avanzado)']] },
+          { k: 'anchor', l: 'Sección (avanzado)', t: 'text', ph: '.js-home-featured', when: ['position', 'custom'] },
+          { k: 'onProduct', l: 'Aviso con el precio de oferta en la página del producto', t: 'bool', full: 1 },
+          { k: 'onCards', l: 'Etiqueta en las fotos de los listados', t: 'bool', full: 1 }] },
+        { t: 'Textos', fields: [
+          { k: 'title', l: 'Título', t: 'text' }, { k: 'timerText', l: 'Antes del reloj', t: 'text' },
+          { k: 'subtitle', l: 'Subtítulo', t: 'text', full: 1 }, { k: 'buttonText', l: 'Texto del botón de cada producto', t: 'text' },
+          { k: 'productText', l: 'Título del aviso en el producto', t: 'text' }, { k: 'cartNote', l: 'Aclaración en el producto', t: 'text', full: 1 },
+          { k: 'cardText', l: 'Etiqueta en los listados', t: 'text', help: '{pct} = porcentaje' },
+          { k: 'lowStock', l: 'Mostrar las unidades cuando quedan (o menos)', t: 'number' }, { k: 'lowStockText', l: 'Texto', t: 'text', help: '{stock} = unidades' }] },
+        { t: 'Colores', fields: [{ k: 'bg', l: 'Fondo de la sección', t: 'color' }, { k: 'color', l: 'Texto de la sección', t: 'color' }, { k: 'accent', l: 'Rayo, % y reloj', t: 'color' }] }
+      ] },
     { key: 'deliveryBar', icon: '⏱️', title: 'Barra de entrega', group: 'Inicio de la tienda', page: 'home',
       desc: 'Barra negra arriba de todo: "Comprá dentro de 02:15:30 y te llega HOY". Calcula sola el día de llegada según la hora de corte, fines de semana y feriados.',
       sections: [
@@ -669,7 +696,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
   }
   function editor(w) {
     if (!state.store) return noStore();
-    if (w.key === 'reels' && !state.products) return ensureProducts(function () { editor(w); });
+    if ((w.key === 'reels' || w.key === 'flash') && !state.products) return ensureProducts(function () { editor(w); });
     var obj = state.draft[w.key] = state.draft[w.key] || {};
     view.innerHTML = '';
     var left = h('div');
@@ -684,6 +711,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
         left.appendChild(h('div', { 'class': 'sec', html: '<span class="tag warn">Falta un permiso</span> Para crear cupones automáticos, la app necesita permiso de <b>Cupones</b>. Tocá "Reconectar" en <a href="#/setup">Instalación</a>. Mientras tanto se usa el código fijo de cada premio.' }));
       }
       if (w.custom === 'size') left.appendChild(sizeEditor(obj, onChange, render));
+      if (w.custom === 'flash') left.appendChild(flashPanel(obj));
       (w.sections || []).forEach(function (sec) {
         var fs = h('div', { 'class': 'fields' });
         sec.fields.forEach(function (f) { if (visible(f, obj)) fs.appendChild(fieldEl(f, obj, onChange, render)); });
@@ -692,6 +720,45 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     };
     render();
     view.appendChild(h('div', { 'class': 'ed' }, [left, previewPanel(w)]));
+  }
+
+  function flashPanel(obj) {
+    var box = h('div', { 'class': 'sec' }, [h('h3', { text: 'Ofertas de hoy' }), h('p', { 'class': 'muted', text: 'Se eligen solas a la medianoche. Si cambiás la configuración, guardá y tocá "Elegir de nuevo" para verla aplicada hoy.' })]);
+    var body = h('div', { html: '<span class="muted">Cargando…</span>' });
+    box.appendChild(body);
+    function fmtRow(r, hist) {
+      var s = r.stats || {};
+      var tag = r.role === 'gancho' ? '<span class="tag">gancho</span> ' : '';
+      var res = hist ? '<td style="text-align:right">' + n(r.units) + ' u.' + (r.revenue ? '<div class="muted">' + money(r.revenue) + '</div>' : '') + '</td><td style="text-align:right" class="muted">' + (r.avgPerDay != null ? n(r.avgPerDay) + ' u./día' : '—') + '</td>'
+        : '<td style="text-align:right">' + (s.stock != null ? n(s.stock) : '∞') + '</td>';
+      return '<tr>' + (hist ? '<td class="muted" style="white-space:nowrap">' + esc(r.day.slice(8, 10) + '/' + r.day.slice(5, 7)) + '</td>' : '') +
+        '<td>' + tag + '<b>' + esc(r.name || r.product_id) + '</b><div class="muted" style="font-size:12px">' + esc(r.reason || '') + '</div></td>' +
+        '<td style="text-align:right;white-space:nowrap"><b>−' + n(r.pct) + '%</b><div class="muted">' + money(r.price * (1 - r.pct / 100)) + '</div></td>' + res + '</tr>';
+    }
+    function draw(d) {
+      var parts = [];
+      if (!obj.enabled) parts.push('<p class="muted">Activalo en "Solo yo" o "Todos" y guardá para que empiece a elegir.</p>');
+      else if (!d.charging) parts.push('<div class="testbar" style="margin-bottom:12px"><div>En <b>Solo yo</b> la sección se ve, pero <b>el descuento no se cobra en el carrito</b> (no hay forma de saber en el carrito quién es el que prueba). Se cobra al pasarlo a "Todos".</div></div>');
+      if (d.today && d.today.length) {
+        parts.push('<table class="tbl" style="width:100%"><tr><th style="text-align:left">Producto y por qué entró</th><th style="text-align:right">Oferta</th><th style="text-align:right">Stock</th></tr>' + d.today.map(function (r) { return fmtRow(r, false); }).join('') + '</table>');
+      } else if (obj.enabled) parts.push('<p class="muted">Todavía no hay ofertas para hoy. ' + (d.lastRun ? 'La última vez no encontró productos que cumplan las condiciones: probá bajar el stock mínimo o los días de descanso.' : '') + '</p>');
+      if (d.lastRun && d.lastRun.skipped && d.lastRun.skipped.length) {
+        var c = {}; d.lastRun.skipped.forEach(function (x) { c[x.why] = (c[x.why] || 0) + 1; });
+        parts.push('<p class="muted" style="font-size:12px;margin-top:8px">De ' + n(d.lastRun.candidates) + ' productos quedaron afuera: ' + Object.keys(c).map(function (k) { return c[k] + ' por ' + esc(k); }).join(', ') + '.</p>');
+      }
+      if (d.history && d.history.length) {
+        parts.push('<h3 style="margin:18px 0 6px">Cómo les fue</h3><p class="muted" style="margin:0 0 8px">Unidades pagadas el día de la oferta, contra lo que vendía por día en el mes anterior.</p>' +
+          '<table class="tbl" style="width:100%"><tr><th style="text-align:left">Día</th><th style="text-align:left">Producto</th><th style="text-align:right">Oferta</th><th style="text-align:right">Vendió</th><th style="text-align:right">Antes</th></tr>' + d.history.map(function (r) { return fmtRow(r, true); }).join('') + '</table>');
+      }
+      body.innerHTML = parts.join('');
+      if (obj.enabled) body.appendChild(h('div', { 'class': 'row', style: 'margin-top:12px' }, [h('button', { type: 'button', 'class': 'btn ghost small', text: '↻ Elegir de nuevo hoy', onclick: function (e) {
+        if (!confirm('¿Elegir de nuevo las ofertas de hoy? Las de ahora dejan de tener descuento.')) return;
+        e.target.disabled = true; e.target.textContent = 'Eligiendo…';
+        api('/stores/' + state.store.id + '/flash/regenerate', { method: 'POST' }).then(function (r) { draw(r); toast('Ofertas de hoy actualizadas'); }).catch(function (er) { toast(er.message); e.target.disabled = false; e.target.textContent = '↻ Elegir de nuevo hoy'; });
+      } })]));
+    }
+    api('/stores/' + state.store.id + '/flash').then(draw).catch(function (e) { body.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+    return box;
   }
 
   function sizeEditor(obj, onChange, rerender) {

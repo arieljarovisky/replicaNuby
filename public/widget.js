@@ -128,6 +128,17 @@
       cartUpsell: false, upsellTitle: 'Te faltan {amount} para el envío gratis. Sumá:', homeCats: []
     },
 
+    flash: {
+      enabled: false, title: 'Ofertas relámpago', subtitle: 'Precios que cambian todos los días',
+      timerText: 'Terminan en', position: 'top', anchor: '', buttonText: 'Ver oferta',
+      onProduct: true, productText: 'Oferta relámpago', cartNote: 'El descuento se aplica solo en el carrito',
+      onCards: true, cardText: '⚡ −{pct}%', lowStock: 10, lowStockText: 'Quedan {stock}',
+      bg: '#2b201d', color: '#ffffff', accent: '#ff7a45',
+      // Solo los usa el servidor (cómo elige y cobra); están acá para que el panel muestre los valores por defecto
+      count: 4, minPct: 10, maxPct: 25, hook: true, hookPct: 10, minStock: 6, cooldownDays: 5, minPrice: 0, skipOnSale: true, exclude: [],
+      applyDiscount: true, discountText: 'Oferta relámpago'
+    },
+
     deliveryBar: {
       enabled: false, mode: 'auto', cutoffHour: 13, saturday: false, holidays: [],
       countdownText: 'Comprá dentro de', countdownEnd: 'y te llega', laterText: 'Comprá ahora y te llega',
@@ -222,7 +233,7 @@
   function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
 
   /* ---------- métricas ---------- */
-  var TRACKED = { pageview: 1, popup_view: 1, popup_close: 1, sticky_add: 1, whatsapp_click: 1, size_chart_open: 1, restock_view: 1, add_to_cart: 1, wishlist_add: 1, reel_click: 1, view360_open: 1, launcher_click: 1, scratch_reveal: 1 , size_missing: 1, upsell_click: 1, home_cat: 1};
+  var TRACKED = { pageview: 1, popup_view: 1, popup_close: 1, sticky_add: 1, whatsapp_click: 1, size_chart_open: 1, restock_view: 1, add_to_cart: 1, wishlist_add: 1, reel_click: 1, view360_open: 1, launcher_click: 1, scratch_reveal: 1 , size_missing: 1, upsell_click: 1, home_cat: 1, flash_click: 1};
   var queue = [];
   function visitorId() {
     var v = null;
@@ -486,6 +497,37 @@
       '.tw-up-c small{color:#2e7d4f;font-weight:600;font-size:11px}',
       '.tw-hc{display:flex;gap:14px;overflow-x:auto;padding:12px 16px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:transparent}',
       '.tw-hc::-webkit-scrollbar{display:none}',
+      /* ofertas relámpago */
+      '.tw-fl{background:var(--fl-bg);color:var(--fl-c);padding:18px 0 16px;margin:0 0 8px}',
+      '.tw-fl-in{max-width:1200px;margin:0 auto}',
+      '.tw-fl-h{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:0 16px 12px}',
+      '.tw-fl-t{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:0;color:inherit}',
+      '.tw-fl-t svg{width:22px;height:22px;fill:var(--fl-a);flex:none}',
+      '.tw-fl-s{font-size:13px;opacity:.75;margin-top:2px}',
+      '.tw-fl-timer{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}',
+      '.tw-fl-timer b{display:inline-block;min-width:30px;text-align:center;background:rgba(255,255,255,.14);border-radius:6px;padding:4px 5px;font-variant-numeric:tabular-nums;font-size:15px}',
+      '.tw-fl-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);gap:10px;overflow-x:auto;padding:0 16px 4px;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}',
+      '.tw-fl-row::-webkit-scrollbar{display:none}',
+      '@media (max-width:767px){.tw-fl-row{grid-auto-columns:44%}.tw-fl-t{font-size:18px}}',
+      '.tw-fl-c{scroll-snap-align:start;display:flex;flex-direction:column;background:#fff;color:#2b201d;border-radius:12px;overflow:hidden;text-decoration:none;position:relative}',
+      '.tw-fl-c img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#f3f1ee}',
+      '.tw-fl-p{position:absolute;top:8px;left:8px;background:var(--fl-a);color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:3px 9px}',
+      '.tw-fl-b{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px;flex:1}',
+      '.tw-fl-n{font-size:13px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px}',
+      '.tw-fl-old{font-size:12px;color:#8a7f78;text-decoration:line-through}',
+      '.tw-fl-new{font-size:17px;font-weight:800;color:#2b201d}',
+      '.tw-fl-low{font-size:11px;font-weight:700;color:#c2410c}',
+      '.tw-fl-go{margin-top:auto;padding-top:6px;font-size:12px;font-weight:700;color:var(--fl-a)}',
+      '.tw-flp{display:flex;gap:12px;align-items:center;border:1.5px solid var(--fl-a);background:#fff8f4;border-radius:12px;padding:10px 12px;margin:10px 0 14px;color:#2b201d}',
+      '.tw-flp-i{flex:none;width:38px;height:38px;border-radius:50%;background:var(--fl-a);display:flex;align-items:center;justify-content:center}',
+      '.tw-flp-i svg{width:20px;height:20px;fill:#fff}',
+      '.tw-flp-t{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--fl-a)}',
+      '.tw-flp-pr{font-size:15px;margin:1px 0}',
+      '.tw-flp-pr b{font-size:19px}',
+      '.tw-flp-pr s{color:#8a7f78;font-size:13px;margin-left:6px}',
+      '.tw-flp-n{font-size:12px;color:#6b605a}',
+      '.tw-flp-n span{font-variant-numeric:tabular-nums;font-weight:700;color:#2b201d}',
+      '.tw-flb{position:absolute;bottom:8px;left:8px;z-index:3;background:var(--fl-a);color:#fff;font:800 12px/1 system-ui,sans-serif;border-radius:999px;padding:5px 8px;pointer-events:none}',
       '.tw-hc a{flex:0 0 auto;width:68px;display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:#2b201d;font-size:12px;font-weight:600;text-align:center;line-height:1.15}',
       '.tw-hc-i{width:62px;height:62px;border-radius:50%;overflow:hidden;background:#fff;display:grid;place-items:center;font-size:22px;border:2px solid #fff;box-shadow:0 0 0 1px #e8e4df}',
       '.tw-hc-i img{width:100%;height:100%;object-fit:cover;object-position:top}',
@@ -2291,6 +2333,108 @@
     insertAfter(box, after);
   }
 
+  /* ================================================================== */
+  /* Ofertas relámpago (las elige el servidor cada día)                  */
+  /* ================================================================== */
+  var BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>';
+  function flashDemo() {
+    var end = new Date(); end.setHours(23, 59, 59, 0);
+    var img = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#e9e3dd"/></svg>');
+    return { endsAt: end.toISOString(), items: [
+      { id: 'd1', name: 'Faja modeladora con pierna', url: '#', image: img, pct: 10, price: '$67.163', flash: '$60.447', stock: 40 },
+      { id: 'd2', name: 'Bombacha reductora tipo short', url: '#', image: img, pct: 25, price: '$29.699', flash: '$22.274', stock: 7 },
+      { id: 'd3', name: 'Corpiño sin aro bretel fino', url: '#', image: img, pct: 20, price: '$22.999', flash: '$18.399', stock: 18 },
+      { id: 'd4', name: 'Bóxer microfibra sin costuras', url: '#', image: img, pct: 15, price: '$14.500', flash: '$12.325', stock: 25 }
+    ] };
+  }
+  function hms(ms) {
+    ms = Math.max(0, ms); var s = Math.floor(ms / 1000);
+    return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(function (n) { return (n < 10 ? '0' : '') + n; });
+  }
+  function flashVars(node, cfg) {
+    node.style.setProperty('--fl-bg', cfg.bg || '#2b201d');
+    node.style.setProperty('--fl-c', cfg.color || '#fff');
+    node.style.setProperty('--fl-a', cfg.accent || '#ff7a45');
+  }
+  function flash() {
+    var cfg = C.flash;
+    if (!cfg.enabled || /\/checkout\//.test(location.pathname)) return;
+    var load = PREVIEW ? Promise.resolve(flashDemo()) : getJSON('/api/flash');
+    load.then(function (d) {
+      var items = (d && d.items || []).filter(function (it) { return it && it.id; });
+      if (!items.length) return;
+      var end = Date.parse(d.endsAt) || 0;
+      var ticks = [];
+      function tick() {
+        var left = end - Date.now();
+        if (left <= 0) { $$('.tw-fl,.tw-flp,.tw-flb').forEach(function (n) { n.remove(); }); clearInterval(iv); return; }
+        var t = hms(left); ticks.forEach(function (fn) { fn(t); });
+      }
+      var iv = setInterval(tick, 1000);
+      var byId = {}; items.forEach(function (it) { byId[String(it.id)] = it; });
+      try { flashSection(cfg, items, ticks); } catch (e) {}
+      try { if (cfg.onProduct) flashProduct(cfg, byId, ticks); } catch (e) {}
+      try { if (cfg.onCards) flashCards(cfg, byId); } catch (e) {}
+      tick();
+    }).catch(function () {});
+  }
+  function flashSection(cfg, items, ticks) {
+    if (!(isHome() || PREVIEW && window.TW_PREVIEW_PAGE === 'home') || $('.tw-fl')) return;
+    var box = el('section', { 'class': 'tw-fl tw-root', 'aria-label': cfg.title });
+    flashVars(box, cfg);
+    box.innerHTML = '<div class="tw-fl-in"><div class="tw-fl-h"><div><h2 class="tw-fl-t">' + BOLT + esc(cfg.title) + '</h2>' +
+      (cfg.subtitle ? '<div class="tw-fl-s">' + esc(cfg.subtitle) + '</div>' : '') + '</div>' +
+      '<div class="tw-fl-timer">' + esc(cfg.timerText) + ' <b>00</b>:<b>00</b>:<b>00</b></div></div><div class="tw-fl-row">' +
+      items.map(function (it) {
+        var low = it.stock != null && it.stock > 0 && it.stock <= (Number(cfg.lowStock) || 0);
+        return '<a class="tw-fl-c" href="' + esc(safeUrl(it.url) || '#') + '" data-id="' + esc(it.id) + '">' +
+          (safeUrl(it.image) || /^data:image\/svg/.test(it.image || '') ? '<img src="' + esc(String(it.image).replace(/-1024-1024(\.\w+)$/, '-480-0$1')) + '" alt="" loading="lazy">' : '') +
+          '<span class="tw-fl-p">−' + esc(it.pct) + '%</span><span class="tw-fl-b"><span class="tw-fl-n">' + esc(it.name) + '</span>' +
+          '<span class="tw-fl-old">' + esc(it.price) + '</span><span class="tw-fl-new">' + esc(it.flash) + '</span>' +
+          (low ? '<span class="tw-fl-low">' + esc(String(cfg.lowStockText).replace('{stock}', it.stock)) + '</span>' : '') +
+          (cfg.buttonText ? '<span class="tw-fl-go">' + esc(cfg.buttonText) + ' →</span>' : '') + '</span></a>';
+      }).join('') + '</div></div>';
+    var bs = $$('.tw-fl-timer b', box);
+    ticks.push(function (t) { bs.forEach(function (b, i) { b.textContent = t[i]; }); });
+    $$('.tw-fl-c', box).forEach(function (a) { a.addEventListener('click', function () { emit('flash_click', { product: a.getAttribute('data-id'), from: 'home' }); }); });
+    var anchor = cfg.position === 'custom' && cfg.anchor ? $(cfg.anchor) : null;
+    if (anchor) { insertBefore(box, anchor); return; }
+    if (cfg.position === 'beforeFooter') { var f = $('footer, .js-footer'); if (f) { insertBefore(box, f); return; } }
+    var after = $('.tw-hc');
+    if (!after) { var hdr = $('.js-header, header'); after = hdr && hdr.nextElementSibling && /announcement/.test(hdr.nextElementSibling.className) ? hdr.nextElementSibling : hdr; }
+    if (after) insertAfter(box, after); else document.body.insertBefore(box, document.body.firstChild);
+    // La fila de categorías puede aparecer después: la sección queda debajo de ella
+    if (!$('.tw-hc') && cfg.position !== 'beforeFooter') setTimeout(function () { var hc = $('.tw-hc'); if (hc && box.previousElementSibling !== hc) insertAfter(box, hc); }, 600);
+  }
+  function flashProduct(cfg, byId, ticks) {
+    var it = PREVIEW && window.TW_PREVIEW_PAGE !== 'home' ? flashDemo().items[1] : isProductPage() ? byId[productId()] : null;
+    if (!it || $('.tw-flp')) return;
+    var anchor = infoAnchor(); if (!anchor) return;
+    var box = el('div', { 'class': 'tw-flp tw-root' });
+    flashVars(box, cfg);
+    box.innerHTML = '<span class="tw-flp-i">' + BOLT + '</span><div><div class="tw-flp-t">' + esc(cfg.productText) + ' −' + esc(it.pct) + '%</div>' +
+      '<div class="tw-flp-pr"><b>' + esc(it.flash) + '</b><s>' + esc(it.price) + '</s></div>' +
+      '<div class="tw-flp-n">' + esc(cfg.timerText) + ' <span>00:00:00</span>' + (cfg.cartNote ? ' · ' + esc(cfg.cartNote) : '') + '</div></div>';
+    var sp = $('.tw-flp-n span', box);
+    ticks.push(function (t) { sp.textContent = t.join(':'); });
+    insertBefore(box, anchor);
+  }
+  function flashCards(cfg, byId) {
+    function run() {
+      $$(S.card).forEach(function (card) {
+        var id = card.getAttribute('data-product-id') || '';
+        var it = byId[id]; if (!it || card.__twfl) return; card.__twfl = true;
+        var imgBox = $(S.cardImage, card) || card;
+        if (getComputedStyle(imgBox).position === 'static') imgBox.style.position = 'relative';
+        var b = el('span', { 'class': 'tw-flb tw-root', text: String(cfg.cardText).replace('{pct}', it.pct) });
+        flashVars(b, cfg); imgBox.appendChild(b);
+        card.addEventListener('click', function () { emit('flash_click', { product: id, from: 'card' }); }, true);
+      });
+    }
+    run();
+    if ('MutationObserver' in window) new MutationObserver(debounce(run, 300)).observe(document.body, { childList: true, subtree: true });
+  }
+
   function freeShip() {
     var cfg = C.freeShip;
     if (!cfg.enabled || /\/checkout\//.test(location.pathname)) return;
@@ -2615,7 +2759,7 @@
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
     try { sessionStorage.setItem('tw_pv', String(Number(sessionStorage.getItem('tw_pv') || 0) + 1)); } catch (e) {}
-    [reviewLink, countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales, cartUpsell, homeCats].forEach(function (fn) {
+    [reviewLink, countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales, cartUpsell, homeCats, flash].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();

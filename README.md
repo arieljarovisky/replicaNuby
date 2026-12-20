@@ -6,6 +6,7 @@ App propia para Tiendanube que reemplaza apps pagas de conversión:
 - **Popup de email** con cupón o ruleta de premios. Los leads se guardan en la base y se exportan a CSV.
 - **Avisame cuando vuelva**: botón en variantes sin stock; avisa por email y/o WhatsApp cuando se repone (webhook `product/updated` + revisión periódica).
 - **Carritos abandonados por WhatsApp** (Cloud API de Meta, plantillas aprobadas). Detecta las compras recuperadas y suma la facturación.
+- **Ofertas relámpago**: cada día a la medianoche elige solos unos productos con descuento (mucho stock y poca venta, muy vistos y poco agregados, y un más vendido como gancho), los muestra en el inicio, en la ficha y en los listados, y cobra el descuento en el carrito con la promoción de la promo por cantidad (nunca se suman: cada línea lleva el mayor). Código en `src/flash.js`.
 - **Panel** con métricas (visitantes únicos, popups, leads, clics, ventas recuperadas).
 
 ## Stack

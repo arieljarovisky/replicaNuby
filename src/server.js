@@ -10,6 +10,7 @@ const sf = require('./storefront');
 const reviews = require('./reviews');
 const bundles = require('./bundles');
 const rr = require('./reviewRequests');
+const flash = require('./flash');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -244,7 +245,7 @@ app.get('/w/:storeId.js', asyncH(async (req, res) => {
 
 app.use('/api', cors);
 
-const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal', 'size_missing', 'upsell_click', 'home_cat']);
+const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal', 'size_missing', 'upsell_click', 'home_cat', 'flash_click']);
 
 app.post('/api/e', rateLimit(240), asyncH(async (req, res) => {
   let body = req.body;
@@ -332,6 +333,16 @@ app.get('/api/upsell', rateLimit(60), asyncH(async (req, res) => {
   try { list = await sf.upsell(store); } catch (e) { console.warn('upsell', e.message); }
   res.set('Cache-Control', 'public, max-age=600');
   res.json(list);
+}));
+
+// Ofertas relámpago de hoy (se eligen solas cada día)
+app.get('/api/flash', rateLimit(120), asyncH(async (req, res) => {
+  const store = await getStore(req.query.s);
+  if (!store) return res.sendStatus(404);
+  let out = { items: [] };
+  try { out = await flash.publicDeals(store); } catch (e) { console.warn('flash', e.message); }
+  res.set('Cache-Control', 'public, max-age=120');
+  res.json(out);
 }));
 
 app.get('/api/product-tags', rateLimit(60), asyncH(async (req, res) => {
@@ -549,13 +560,26 @@ admin.put('/stores/:id/config', asyncH(async (req, res) => {
     cfg.reviewRequest.enabledAt = prevRR.enabled && prevRR.enabledAt ? prevRR.enabledAt : new Date().toISOString();
   }
   // Para cobrar la promo por cantidad hace falta la promoción conectada en Tiendanube
-  if (cfg.bundle && cfg.bundle.enabled && cfg.bundle.applyDiscount && !s.bundle_promotion_id) {
+  const wantsCartDiscount = (cfg.bundle && cfg.bundle.enabled && cfg.bundle.applyDiscount) || (cfg.flash && cfg.flash.enabled && cfg.flash.audience !== 'test' && cfg.flash.applyDiscount !== false);
+  if (wantsCartDiscount && !s.bundle_promotion_id) {
     try { await bundles.connect(s, baseUrl(req)); }
     catch (e) { return res.status(400).json({ error: 'No pude conectar la promo con el carrito de Tiendanube: ' + e.message }); }
   }
   await query('UPDATE stores SET config=$2 WHERE id=$1', [s.id, JSON.stringify(cfg)]);
   storeCache.delete(String(s.id));
   res.json({ ok: true, config: cfg });
+}));
+
+admin.get('/stores/:id/flash', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (flash.cfgOf(s).enabled && s.access_token) { try { await flash.ensureToday(s); } catch (e) { /* se muestra lo que haya */ } }
+  res.json({ ...(await flash.adminView(s)), promotionId: s.bundle_promotion_id || null });
+}));
+admin.post('/stores/:id/flash/regenerate', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.status(400).json({ error: 'La tienda no está conectada con Tiendanube' });
+  try { await flash.ensureToday(s, { force: true }); } catch (e) { return res.status(400).json({ error: 'No pude elegir las ofertas: ' + e.message }); }
+  res.json({ ...(await flash.adminView(s)), promotionId: s.bundle_promotion_id || null });
 }));
 
 admin.get('/stores/:id/bundle', asyncH(async (req, res) => {
@@ -1269,7 +1293,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Error interno', detail: process.env.NODE_ENV === 'production' ? undefined : err.message });
 });
 
-migrate().then(() => reviews.migrate()).then(() => rr.migrate()).then(() => camp.migrate()).then(() => {
+migrate().then(() => reviews.migrate()).then(() => rr.migrate()).then(() => camp.migrate()).then(() => flash.migrate()).then(() => {
   app.listen(PORT, () => console.log(`NubeBoost escuchando en :${PORT}`));
   if (process.env.DISABLE_JOBS !== '1') { jobs.start(); camp.start(); }
 }).catch((e) => { console.error('Error de migración', e); process.exit(1); });
