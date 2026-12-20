@@ -53,6 +53,7 @@
       privacyText: 'Te enviaremos novedades. Podés darte de baja cuando quieras.',
       image: '',
       launcher: true, launcherText: '¡Raspá y ganá!',
+      cardHint: '', cardHintButton: 'Raspá y ganá',
       prizes: [
         { label: '10% OFF', type: 'percentage', value: 10, weight: 50, color: '#e63946', code: '' },
         { label: '15% OFF', type: 'percentage', value: 15, weight: 25, color: '#1d3557', code: '' },
@@ -533,6 +534,7 @@
       '.tw-flp-n{font-size:12px;color:#6b605a}',
       '.tw-flp-n span{font-variant-numeric:tabular-nums;font-weight:700;color:#2b201d}',
       '.tw-flc{font-size:12px;line-height:1.3;color:var(--fl-a);font-weight:600;margin:2px 0 4px}.tw-flc b{font-size:14px;font-weight:800}',
+      '.tw-wch{margin-top:12px;display:flex;flex-direction:column;gap:8px;font-family:inherit;font-size:13px;font-weight:700;line-height:1.35;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.55)}.tw-wch button{align-self:flex-start;border:0;border-radius:999px;background:#fff;color:#111;font-family:inherit;font-size:13px;font-weight:700;line-height:1;padding:10px 16px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);text-shadow:none}',
       '.tw-flb{position:absolute;bottom:8px;left:8px;z-index:3;background:var(--fl-a);color:#fff;font:800 12px/1 system-ui,sans-serif;border-radius:999px;padding:5px 8px;pointer-events:none}',
       '.tw-hc a{flex:0 0 auto;width:68px;display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:#2b201d;font-size:12px;font-weight:600;text-align:center;line-height:1.15}',
       '.tw-hc-i{width:62px;height:62px;border-radius:50%;overflow:hidden;background:#fff;display:grid;place-items:center;font-size:22px;border:2px solid #fff;box-shadow:0 0 0 1px #e8e4df}',
@@ -896,6 +898,21 @@
     relayoutBottom();
   }
 
+  // Invitación al raspá junto al cupón de bienvenida que el tema muestra en el inicio
+  // (ej. "¿Querés 20%? Dejá tu mail y sumá 5% más"). Al tocarla se abre el raspá.
+  function welcomeHint() {
+    var cfg = C.popup;
+    if (!cfg.enabled || !cfg.cardHint || store.get('pop_done')) return;
+    if (!welcomeHint.again) { welcomeHint.again = 1; setTimeout(welcomeHint, 2500); } // el bloque del tema puede aparecer más tarde
+    $$('.js-copiar-cupon[data-cupon], [data-cupon]').forEach(function (btn) {
+      var box = btn.parentElement;
+      if (!box || $('.tw-wch', box)) return;
+      var d = el('div', { 'class': 'tw-wch tw-root' });
+      d.innerHTML = '<span>' + esc(cfg.cardHint) + '</span><button type="button">🎁 ' + esc(cfg.cardHintButton || 'Raspá y ganá') + ' →</button>';
+      $('button', d).addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); emit('launcher_click', { from: 'welcome_card' }); openPopup(); });
+      insertAfter(d, btn);
+    });
+  }
   function openPopup() {
     if (popupOpen) return;
     popupOpen = true;
@@ -2861,7 +2878,7 @@
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
     try { sessionStorage.setItem('tw_pv', String(Number(sessionStorage.getItem('tw_pv') || 0) + 1)); } catch (e) {}
-    [reviewLink, countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales, cartUpsell, homeCats, flash].forEach(function (fn) {
+    [reviewLink, countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales, cartUpsell, homeCats, flash, welcomeHint].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();
