@@ -1225,6 +1225,15 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       body.querySelector('.pv-mail').srcdoc = p.email.html;
     }, function (e) { box.querySelector('.pv-body').innerHTML = '<div class="pv-warn">' + esc(e.message) + '</div>'; });
   }
+  // Contactos a los que nunca se les manda nada (carritos, pagos pendientes, campañas, opiniones, reposición)
+  function blockedCard() {
+    var cur = Array.isArray(state.draft.blockedContacts) ? state.draft.blockedContacts : [];
+    var ta = h('textarea', { style: 'min-height:70px', placeholder: 'tu@mail.com\n+5491112345678', value: cur.join('\n'), oninput: function (e) {
+      state.draft.blockedContacts = e.target.value.split(/[\n,]/).map(function (x) { return x.trim(); }).filter(Boolean); setDirty(true);
+    } });
+    return h('div', { 'class': 'card nb-blocked', style: 'margin-top:16px' }, [h('h2', { text: '🚫 No mandar mensajes nunca a' }),
+      h('p', { 'class': 'muted', text: 'Un email o teléfono por línea. No les llega nada: carritos, pagos pendientes, campañas, pedidos de opinión ni avisos de reposición. Las pruebas que te mandás vos sí llegan.' }), ta]);
+  }
   function pendingPayCard(cfg) {
     PENDINGPAY.forEach(function (f) { if (getPath(cfg, f.k) === undefined && f.def !== undefined) setPath(cfg, f.k, clone(f.def)); });
     var pp = cfg.pendingPay || {};
@@ -1427,6 +1436,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     // ---------- Pestaña: mensaje y cupón ----------
     function drawMsg() {
       pane.innerHTML = '';
+      setTimeout(function () { if (!pane.querySelector('.nb-blocked')) pane.appendChild(blockedCard()); }, 0);
       var byK = {}; ABANDONED.forEach(function (f) { byK[f.k] = f; });
       var rer = function () { var y = window.scrollY; drawMsg(); drawAuto(); window.scrollTo(0, y); };
       function fields(keys) {

@@ -33,6 +33,38 @@ function fill(template, vars) {
   return String(template || '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
 }
 
+// Contactos a los que nunca se les manda nada (config.blockedContacts: emails y teléfonos), salvo las pruebas
+const blockCache = new Map();
+async function blockedList(storeId) {
+  const c = blockCache.get(String(storeId));
+  if (c && Date.now() - c.t < 60000) return c.v;
+  let v = [];
+  try {
+    const { query } = require('./db');
+    const { rows } = await query("SELECT config->'blockedContacts' AS b FROM stores WHERE id=$1", [storeId]);
+    v = Array.isArray(rows[0] && rows[0].b) ? rows[0].b : [];
+  } catch (e) { v = []; }
+  blockCache.set(String(storeId), { t: Date.now(), v });
+  return v;
+}
+function clearBlockCache(storeId) { blockCache.delete(String(storeId)); }
+const digits = (x) => String(x || '').replace(/\D/g, '');
+async function isBlocked(storeId, recipient, kind) {
+  if (!storeId || /test/i.test(String(kind || ''))) return false;
+  const list = await blockedList(storeId);
+  if (!list.length) return false;
+  const r = String(recipient || '').trim().toLowerCase();
+  const rd = digits(r);
+  return list.some((x) => {
+    x = String(x || '').trim().toLowerCase();
+    if (!x) return false;
+    if (x.indexOf('@') > -1) return x === r;
+    const xd = digits(x);
+    return xd.length >= 8 && rd.length >= 8 && xd.slice(-10) === rd.slice(-10); // mismo número aunque cambie el prefijo (+54 9 …)
+  });
+}
+function blockedError() { const e = new Error('Contacto bloqueado: no se le mandan mensajes'); e.blocked = true; return e; }
+
 async function log(storeId, channel, recipient, kind, status, error) {
   try {
     await query('INSERT INTO messages (store_id, channel, recipient, kind, status, error) VALUES ($1,$2,$3,$4,$5,$6)',
@@ -51,6 +83,7 @@ function whatsappConfigured() {
 async function sendWhatsAppTemplate(storeId, to, tpl, vars, kind) {
   if (!whatsappConfigured()) throw new Error('WhatsApp no configurado (faltan WA_TOKEN / WA_PHONE_NUMBER_ID)');
   if (!tpl || !tpl.name) throw new Error('Falta el nombre de la plantilla de WhatsApp');
+  if (await isBlocked(storeId, to, kind)) { await log(storeId, 'whatsapp', to, kind, 'blocked'); throw blockedError(); }
   const parameters = (tpl.params || []).map((p) => ({ type: 'text', text: fill(p, vars).slice(0, 1000) || '-' }));
   const body = {
     messaging_product: 'whatsapp',
@@ -179,6 +212,7 @@ function getTransporter() {
 
 async function sendEmail(storeId, to, subject, html, kind, extra) {
   if (!emailConfigured()) throw new Error('Email no configurado (faltan SMTP_HOST / SMTP_USER / SMTP_PASS)');
+  if (await isBlocked(storeId, to, kind)) { await log(storeId, 'email', to, kind, 'blocked'); throw blockedError(); }
   try {
     await getTransporter().sendMail(Object.assign({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, html }, extra || {}));
     await log(storeId, 'email', to, kind, 'sent');
@@ -188,4 +222,4 @@ async function sendEmail(storeId, to, subject, html, kind, extra) {
   }
 }
 
-module.exports = { createTemplate, templateStatus, getTemplate, logToBot, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };
+module.exports = { isBlocked, clearBlockCache, createTemplate, templateStatus, getTemplate, logToBot, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };

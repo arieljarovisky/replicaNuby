@@ -572,6 +572,7 @@ admin.put('/stores/:id/config', asyncH(async (req, res) => {
   }
   await query('UPDATE stores SET config=$2 WHERE id=$1', [s.id, JSON.stringify(cfg)]);
   storeCache.delete(String(s.id));
+  msg.clearBlockCache(s.id);
   res.json({ ok: true, config: cfg });
 }));
 
@@ -1197,6 +1198,7 @@ admin.put('/stores/:id/email-brand', asyncH(async (req, res) => {
   const cfg = Object.assign({}, s.config || {}, { emailBrand: brand });
   await query('UPDATE stores SET config=$2 WHERE id=$1', [s.id, JSON.stringify(cfg)]);
   storeCache.delete(String(s.id));
+  msg.clearBlockCache(s.id);
   res.json({ brand, effective: camp.brandOf(Object.assign({}, s, { config: cfg })) });
 }));
 admin.post('/stores/:id/campaigns/audience', asyncH(async (req, res) => {

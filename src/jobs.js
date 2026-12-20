@@ -61,6 +61,10 @@ async function syncAbandoned(store) {
   const ch = channelsOf(cfg);
   for (const cart of rows) {
     const to = msg.normalizePhone(cart.phone, cfg.defaultCountry || '54');
+    if ((to && await msg.isBlocked(store.id, to, 'abandoned_cart')) || (cart.email && await msg.isBlocked(store.id, cart.email, 'abandoned_cart'))) {
+      await query(`UPDATE abandoned_carts SET status='skipped', error='contacto bloqueado' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
+      continue;
+    }
     if (!(ch.whatsapp && to) && !(ch.email && cart.email)) {
       await query(`UPDATE abandoned_carts SET status='skipped', error='sin teléfono ni email' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
       continue;
@@ -392,6 +396,11 @@ async function syncPendingOrders(store, override) {
     [store.id, String(Math.round(delay * 60)), since]);
   let sent = 0;
   for (const row of rows) {
+    const bto = msg.normalizePhone(row.phone, cfg.defaultCountry || '54');
+    if ((bto && await msg.isBlocked(store.id, bto, 'pending_payment')) || (row.email && await msg.isBlocked(store.id, row.email, 'pending_payment'))) {
+      await query(`UPDATE pending_orders SET status='skipped', error='contacto bloqueado' WHERE store_id=$1 AND id=$2`, [store.id, row.id]);
+      continue;
+    }
     const r = await sendPendingReminder(store, row, cfg, channelsOf(cfg));
     if (r.ok) sent++;
   }
