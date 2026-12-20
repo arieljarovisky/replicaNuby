@@ -999,16 +999,12 @@
     if (last && Date.now() - last < cfg.showEveryDays * 86400000) { setTimeout(showLauncher, 1500); return; }
     var shown = false;
     function show() { if (shown) return; shown = true; openPopup(); }
-    // En la ficha de producto no interrumpimos a quien recién llega: se ofrece desde la segunda página vista
-    // (con el botón flotante siempre disponible), y en computadora al intentar salir
+    // En la ficha de producto nunca se abre solo (interrumpe la elección de talle): queda el botón flotante
+    // y, en computadora, se ofrece al intentar salir
     if (cfg.gentleOnProduct !== false && isProductPage()) {
-      var pv = 0;
-      try { pv = Number(sessionStorage.getItem('tw_pv') || 0); } catch (e) {}
-      if (pv < 2) {
-        setTimeout(showLauncher, 1500);
-        if (!isMobile()) document.addEventListener('mouseout', function (e) { if (!e.relatedTarget && e.clientY <= 0) show(); });
-        return;
-      }
+      setTimeout(showLauncher, 1500);
+      if (!isMobile()) document.addEventListener('mouseout', function (e) { if (!e.relatedTarget && e.clientY <= 0) show(); });
+      return;
     }
     if (cfg.trigger === 'exit' && !isMobile()) {
       document.addEventListener('mouseout', function (e) { if (!e.relatedTarget && e.clientY <= 0) show(); });
