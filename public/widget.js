@@ -132,7 +132,7 @@
 
     flash: {
       enabled: false, title: 'Ofertas relámpago', subtitle: 'Precios que cambian todos los días',
-      timerText: 'Terminan en', position: 'top', anchor: '', buttonText: 'Ver oferta',
+      timerText: 'Terminan en', position: 'top', anchor: '', buttonText: 'Ver oferta', pages: ['/ofertas/'],
       onProduct: true, productText: 'Oferta relámpago', cartNote: 'El descuento se aplica solo en el carrito',
       onCards: true, cardText: '⚡ −{pct}%', lowStock: 10, lowStockText: 'Quedan {stock}',
       bg: '#2b201d', color: '#ffffff', accent: '#ff7a45',
@@ -2415,7 +2415,10 @@
     }).catch(function () {});
   }
   function flashSection(cfg, items, ticks) {
-    if (!(isHome() || PREVIEW && window.TW_PREVIEW_PAGE === 'home') || $('.tw-fl')) return;
+    // Otras páginas donde va arriba de todo (ej. la categoría Ofertas), además del inicio
+    var norm = function (x) { x = String(x || '').trim(); try { x = new URL(x, location.origin).pathname; } catch (e) {} return x.replace(/\/+$/, '').toLowerCase() || '/'; };
+    var onPage = (cfg.pages || []).some(function (x) { return x && norm(x) === norm(location.pathname); });
+    if (!(isHome() || onPage || PREVIEW && window.TW_PREVIEW_PAGE === 'home') || $('.tw-fl')) return;
     var box = el('section', { 'class': 'tw-fl tw-root', 'aria-label': cfg.title });
     flashVars(box, cfg);
     box.innerHTML = '<div class="tw-fl-in"><div class="tw-fl-h"><div><h2 class="tw-fl-t">' + BOLT + esc(cfg.title) + '</h2>' +
@@ -2433,6 +2436,11 @@
     var bs = $$('.tw-fl-timer b', box);
     ticks.push(function (t) { bs.forEach(function (b, i) { b.textContent = t[i]; }); });
     $$('.tw-fl-c', box).forEach(function (a) { a.addEventListener('click', function () { emit('flash_click', { product: a.getAttribute('data-id'), from: 'home' }); }); });
+    if (onPage && !isHome()) {
+      var ph = $('.section-page-header'), grid = $('.section-main-products-grid') || ($('.js-product-table') && $('.js-product-table').closest('section'));
+      if (ph && ph.offsetHeight) insertAfter(box, ph); else if (grid) insertBefore(box, grid); else { var h1 = $('h1'); if (h1) insertAfter(box, h1.closest('section') || h1); }
+      return;
+    }
     // Bloques del inicio del tema (sin contar los de NubeBoost ni los vacíos)
     var blocks = $$('main > section, main > div, .js-home-sections-container > *').filter(function (n) { return !n.classList.contains('tw-root') && n.offsetHeight > 20; });
     var list = $('.section-product-list, [data-store^="home-products"], .js-products-list-slider');

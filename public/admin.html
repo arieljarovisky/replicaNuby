@@ -411,6 +411,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
         { t: 'Dónde se ve', fields: [
           { k: 'position', l: 'Lugar en el inicio', t: 'select', full: 1, o: [['top', 'Arriba de todo, debajo de las categorías'], ['afterIntro', 'Debajo del banner principal'], ['beforeProducts', 'Arriba de la primera lista de productos (Productos destacados)'], ['afterProducts', 'Debajo de la primera lista de productos'], ['beforeFooter', 'Abajo de todo, antes del pie de página'], ['custom', 'Antes de una sección que indico (avanzado)']] },
           { k: 'anchor', l: 'Selector CSS de la sección', t: 'text', ph: '.section-product-list', when: ['position', 'custom'], help: 'Si no la encuentra, va arriba de la primera lista de productos.' },
+          { k: 'pages', l: 'También arriba de todo en estas páginas', t: 'list', full: 1, help: 'Separadas por coma. Ej. /ofertas/' },
           { k: 'onProduct', l: 'Aviso con el precio de oferta en la página del producto', t: 'bool', full: 1 },
           { k: 'onCards', l: 'Etiqueta en las fotos de los listados', t: 'bool', full: 1 }] },
         { t: 'Textos', fields: [
