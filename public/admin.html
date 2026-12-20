@@ -866,7 +866,20 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
               return '<div style="display:grid;grid-template-columns:170px 1fr 120px;gap:10px;align-items:center;margin:6px 0"><span>' + st[0] + '</span><div style="background:#eef1f7;border-radius:6px;height:22px"><div style="width:' + w + '%;height:100%;border-radius:6px;background:#2f5bea"></div></div><span class="num"><b>' + n(st[1]) + '</b>' + (i ? ' <small class="muted">' + pct(prev ? st[1] / prev : 0) + '</small>' : '') + '</span></div>';
             }).join('') + '<p class="muted" style="font-size:12px;margin-top:8px">"Llegaron al checkout" suma los carritos abandonados que registró Tiendanube y los pedidos hechos.</p></div>';
         }
-        document.getElementById('dash').innerHTML = salesHtml + funnelHtml + '<div class="kpis">' +
+        var tw = s.tweaks, tweaksHtml = '';
+        if (tw && !tw.error) {
+          var catName = function (u) { u = String(u || ''); var m = u.replace(/^https?:\/\/[^\/]+/, '').replace(/\/+$/, '').split('/').pop() || u; try { m = decodeURIComponent(m); } catch (e) {} return m.replace(/[-_]/g, ' '); };
+          var row = function (label, x, help) {
+            return '<tr><td>' + label + '<br><small class="muted">' + help + '</small></td><td class="num">' + n(x.n) + '</td><td class="num">' + n(x.u) + '</td><td class="num">' + n(x.added) + (x.u ? ' <small class="muted">' + pct(x.added / x.u) + '</small>' : '') + '</td></tr>';
+          };
+          tweaksHtml = '<div class="card"><h2>Seguimiento de cambios en la tienda</h2><p class="muted" style="margin:-4px 0 12px;font-size:12px">"Luego agregaron" cuenta a las personas que, después de eso, agregaron algo al carrito.</p><table>' +
+            '<tr><th></th><th class="num">Veces</th><th class="num">Personas</th><th class="num">Luego agregaron</th></tr>' +
+            row('Aviso "Elegí tu talle"', tw.sizeMissing, 'Tocaron Agregar sin elegir talle') +
+            row('Sugerencias del carrito', tw.upsell, 'Tocaron un producto sugerido para llegar al envío gratis') +
+            row('Categorías del inicio', tw.homeCat, 'Tocaron una categoría de la fila con fotos') + '</table>' +
+            (tw.homeCat.top && tw.homeCat.top.length ? '<p class="muted" style="font-size:12px;margin-top:10px">Categorías más tocadas: ' + tw.homeCat.top.map(function (c) { return esc(catName(c.url)) + ' (' + n(c.n) + ')'; }).join(' · ') + '</p>' : '') + '</div>';
+        }
+        document.getElementById('dash').innerHTML = salesHtml + funnelHtml + tweaksHtml + '<div class="kpis">' +
           '<div class="kpi"><span>Visitantes únicos</span><b>' + n(s.visitors) + '</b><small>' + n(s.pageviews) + ' páginas vistas</small></div>' +
           '<div class="kpi"><span>Leads captados</span><b>' + n(s.leads) + '</b><small>' + pct(s.popupConversion) + ' de ' + n(s.popupViews) + ' popups vistos</small></div>' +
           '<div class="kpi"><span>Ventas recuperadas</span><b>' + money(s.carts.revenue) + '</b><small>' + n(s.carts.recovered) + ' de ' + n(s.carts.sent) + ' carritos contactados</small></div>' +

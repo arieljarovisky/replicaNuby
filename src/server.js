@@ -729,8 +729,26 @@ admin.get('/stores/:id/stats', asyncH(async (req, res) => {
       funnel = { since: fFrom.toISOString(), visitors: f.visitors, product: f.product, atc: f.atc, checkout: ck + fs.orders, orders: fs.orders, paid: fs.paidOrders };
     }
   } catch (e) { funnel = { error: e.message }; }
+  // Seguimiento de los cambios del 19/12: aviso de talle sin elegir, sugerencias del carrito y categorías del inicio.
+  // "luego agregaron" = personas que, después de ese evento, agregaron algo al carrito en el período.
+  let tweaks = null;
+  try {
+    const t = (await query(`WITH f AS (
+        SELECT type, visitor, min(created_at) AS t FROM events
+        WHERE store_id=$1 AND created_at BETWEEN $2 AND $3 AND type IN ('size_missing','upsell_click','home_cat') AND visitor IS NOT NULL
+        GROUP BY 1,2)
+      SELECT f.type, count(*)::int AS u,
+             count(*) FILTER (WHERE EXISTS (SELECT 1 FROM events a WHERE a.store_id=$1 AND a.type='add_to_cart'
+                AND a.visitor=f.visitor AND a.created_at > f.t AND a.created_at <= $3))::int AS added
+      FROM f GROUP BY 1`, p)).rows;
+    const cats = (await query(`SELECT meta->>'url' AS url, count(*)::int AS n FROM events
+      WHERE store_id=$1 AND type='home_cat' AND created_at BETWEEN $2 AND $3 GROUP BY 1 ORDER BY 2 DESC LIMIT 10`, p)).rows;
+    const tu = Object.fromEntries(t.map((r) => [r.type, r]));
+    const pack = (k) => ({ n: (byType[k] || {}).n || 0, u: (tu[k] || {}).u || 0, added: (tu[k] || {}).added || 0 });
+    tweaks = { sizeMissing: pack('size_missing'), upsell: pack('upsell_click'), homeCat: { ...pack('home_cat'), top: cats } };
+  } catch (e) { tweaks = { error: e.message }; }
   res.json({
-    sales, salesError, funnel,
+    sales, salesError, funnel, tweaks,
     visitors: (byType.pageview || {}).u || 0,
     pageviews: (byType.pageview || {}).n || 0,
     popupViews,
