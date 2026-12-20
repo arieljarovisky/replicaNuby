@@ -126,7 +126,7 @@
       shipTagText: '+ envío gratis',
       cookieOnScroll: false, hideLauncherOnSticky: false, noDefaultSize: false, sizePlaceholder: 'Elegí',
       cartUpsell: false, upsellTitle: 'Te faltan {amount} para el envío gratis. Sumá:', homeCats: [],
-      tightHome: true, smallHeadings: true, liftCookie: true
+      tightHome: true, smallHeadings: true, liftCookie: true, textFixes: []
     },
 
     flash: {
@@ -2760,6 +2760,31 @@
       } else if (la.__twLift) { la.__twLift = false; relayoutBottom(); }
     }
   }
+  // Corrige textos del tema (ej. un monto de envío gratis viejo). Solo cambia el texto si el bloque que lo
+  // rodea habla de lo indicado en "near" (ej. "envío"), y nunca dentro de precios ni de los widgets propios.
+  function fixTexts(rules) {
+    rules = (rules || []).filter(function (r) { return r && r.from && r.to != null; });
+    if (!rules.length) return;
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n, todo = [];
+    while ((n = w.nextNode())) {
+      var t = n.nodeValue;
+      if (!t || t.length > 400) continue;
+      rules.forEach(function (r) { if (t.indexOf(r.from) > -1) todo.push([n, r]); });
+    }
+    todo.forEach(function (x) {
+      var node = x[0], r = x[1], p = node.parentElement;
+      if (!p || p.closest('script,style,textarea,input,.tw-root,.js-price-display,[class*="price"],.js-item-product,form')) return;
+      if (r.near) {
+        var b = p, ok = false, near = String(r.near).toLowerCase();
+        for (var i = 0; i < 4 && b && !ok; i++, b = b.parentElement) {
+          var tx = (b.textContent || '').toLowerCase();
+          if (tx.length < 400 && tx.indexOf(near) > -1) ok = true;
+        }
+        if (!ok) return;
+      }
+      node.nodeValue = node.nodeValue.split(r.from).join(r.to);
+    });
+  }
   function convBoost() {
     var cfg = C.convBoost;
     if (!cfg.enabled) return;
@@ -2783,6 +2808,7 @@
     if (cfg.smallHeadings && isProductPage()) css.push('.heading-block.h2{font-size:32px!important;line-height:1.15!important}@media (max-width:768px){.heading-block.h2{font-size:24px!important}}');
     var st = document.createElement('style'); st.textContent = css.join('\n'); document.head.appendChild(st);
     if (cfg.liftCookie) setInterval(liftBottom, 700);
+    if ((cfg.textFixes || []).length) { fixTexts(cfg.textFixes); new MutationObserver(debounce(function () { fixTexts(cfg.textFixes); }, 400)).observe(document.body, { childList: true, subtree: true }); }
     // Si la descripción arranca repitiendo el nombre del producto como título, se oculta ese título
     if (cfg.dupTitle !== false && isProductPage()) {
       var norm = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); };
