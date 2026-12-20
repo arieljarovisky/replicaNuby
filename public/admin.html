@@ -408,8 +408,8 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
           { k: 'applyDiscount', l: 'Cobrar el descuento en el carrito', t: 'bool', full: 1 },
           { k: 'discountText', l: 'Nombre del descuento en el carrito', t: 'text', full: 1 }] },
         { t: 'Dónde se ve', fields: [
-          { k: 'position', l: 'Sección en el inicio', t: 'select', o: [['top', 'Arriba, debajo de las categorías'], ['beforeFooter', 'Antes del pie de página'], ['custom', 'Antes de una sección (avanzado)']] },
-          { k: 'anchor', l: 'Sección (avanzado)', t: 'text', ph: '.js-home-featured', when: ['position', 'custom'] },
+          { k: 'position', l: 'Lugar en el inicio', t: 'select', full: 1, o: [['top', 'Arriba de todo, debajo de las categorías'], ['afterIntro', 'Debajo del primer bloque del inicio (la presentación)'], ['beforeProducts', 'Arriba de la primera lista de productos (Productos destacados)'], ['afterProducts', 'Debajo de la primera lista de productos'], ['beforeFooter', 'Abajo de todo, antes del pie de página'], ['custom', 'Antes de una sección que indico (avanzado)']] },
+          { k: 'anchor', l: 'Selector CSS de la sección', t: 'text', ph: '.section-product-list', when: ['position', 'custom'], help: 'Si no la encuentra, va arriba de la primera lista de productos.' },
           { k: 'onProduct', l: 'Aviso con el precio de oferta en la página del producto', t: 'bool', full: 1 },
           { k: 'onCards', l: 'Etiqueta en las fotos de los listados', t: 'bool', full: 1 }] },
         { t: 'Textos', fields: [
@@ -512,7 +512,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       } else if (f.t === 'textarea') {
         inp = h('textarea', { value: val || '', oninput: function (e) { set(e.target.value); } });
       } else if (f.t === 'color') {
-        var txt = h('input', { type: 'text', value: val || '', style: 'max-width:110px', oninput: function (e) { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { pick.value = e.target.value; set(e.target.value); } } });
+        var txt = h('input', { type: 'text', value: val || '', style: 'max-width:110px', oninput: function (e) { var v = e.target.value.trim(); if (/^#?[0-9a-f]{3}$/i.test(v)) v = '#' + v.replace('#', '').split('').map(function (c) { return c + c; }).join(''); else if (/^[0-9a-f]{6}$/i.test(v)) v = '#' + v; if (/^#[0-9a-f]{6}$/i.test(v)) { pick.value = v; set(v.toLowerCase()); } } });
         var pick = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(val || '') ? val : '#000000', oninput: function (e) { txt.value = e.target.value; set(e.target.value); } });
         inp = h('div', { 'class': 'colorf' }, [pick, txt]);
       } else if (f.t === 'list') {

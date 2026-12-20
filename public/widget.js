@@ -2397,14 +2397,27 @@
     var bs = $$('.tw-fl-timer b', box);
     ticks.push(function (t) { bs.forEach(function (b, i) { b.textContent = t[i]; }); });
     $$('.tw-fl-c', box).forEach(function (a) { a.addEventListener('click', function () { emit('flash_click', { product: a.getAttribute('data-id'), from: 'home' }); }); });
-    var anchor = cfg.position === 'custom' && cfg.anchor ? $(cfg.anchor) : null;
+    // Bloques del inicio del tema (sin contar los de NubeBoost ni los vacíos)
+    var blocks = $$('main > section, main > div, .js-home-sections-container > *').filter(function (n) { return !n.classList.contains('tw-root') && n.offsetHeight > 20; });
+    var list = $('.section-product-list, [data-store^="home-products"], .js-products-list-slider');
+    if (list) list = list.closest('main > *') || list;
+    var pos = cfg.position || 'top';
+    var anchor = pos === 'custom' && cfg.anchor ? $(cfg.anchor) : null;
+    if (pos === 'custom' && !anchor) pos = 'beforeProducts';
     if (anchor) { insertBefore(box, anchor); return; }
-    if (cfg.position === 'beforeFooter') { var f = $('footer, .js-footer'); if (f) { insertBefore(box, f); return; } }
+    if (pos === 'afterIntro' && blocks[0]) { insertAfter(box, blocks[0]); return; }
+    if (pos === 'beforeProducts' && list) { insertBefore(box, list); return; }
+    if (pos === 'afterProducts' && list) { insertAfter(box, list); return; }
+    if (pos === 'beforeFooter') { var f = $('footer, .js-footer'); if (f) { insertBefore(box, f); return; } }
+    if (pos !== 'top' && pos !== 'beforeFooter') { // no encontró el lugar: probamos en el orden lógico
+      if (list) { insertBefore(box, list); return; }
+      if (blocks[0]) { insertAfter(box, blocks[0]); return; }
+    }
     var after = $('.tw-hc');
     if (!after) { var hdr = $('.js-header, header'); after = hdr && hdr.nextElementSibling && /announcement/.test(hdr.nextElementSibling.className) ? hdr.nextElementSibling : hdr; }
     if (after) insertAfter(box, after); else document.body.insertBefore(box, document.body.firstChild);
     // La fila de categorías puede aparecer después: la sección queda debajo de ella
-    if (!$('.tw-hc') && cfg.position !== 'beforeFooter') setTimeout(function () { var hc = $('.tw-hc'); if (hc && box.previousElementSibling !== hc) insertAfter(box, hc); }, 600);
+    if (!$('.tw-hc') && pos === 'top') setTimeout(function () { var hc = $('.tw-hc'); if (hc && box.previousElementSibling !== hc) insertAfter(box, hc); }, 600);
   }
   function flashProduct(cfg, byId, ticks) {
     var it = PREVIEW && window.TW_PREVIEW_PAGE !== 'home' ? flashDemo().items[1] : isProductPage() ? byId[productId()] : null;

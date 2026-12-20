@@ -502,7 +502,12 @@ app.post('/admin/api/stores/:id/media/upload', requireAdmin, express.raw({ type:
   res.json({ url: `${baseUrl(req)}/media/${name}`, size: req.body.length });
 }));
 
-app.get('/admin', requireAdmin, (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
+// El panel lee los valores por defecto de widget.js: se pide con la versión del arranque para que el navegador no use uno viejo
+const BOOT_VERSION = Date.now().toString(36);
+app.get('/admin', requireAdmin, (req, res) => {
+  const html = fs.readFileSync(path.join(PUBLIC_DIR, 'admin.html'), 'utf8').replace('src="/static/widget.js"', `src="/static/widget.js?v=${BOOT_VERSION}"`);
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+});
 app.get('/admin/preview', requireAdmin, (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'preview.html')));
 
 const admin = express.Router();
