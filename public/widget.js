@@ -125,7 +125,8 @@
       enabled: false, descHeadings: true, hideWishFab: true, waCompact: true, compactHeader: true, compactCookie: true, shipTag: true,
       shipTagText: '+ envío gratis',
       cookieOnScroll: false, hideLauncherOnSticky: false, noDefaultSize: false, sizePlaceholder: 'Elegí',
-      cartUpsell: false, upsellTitle: 'Te faltan {amount} para el envío gratis. Sumá:', homeCats: []
+      cartUpsell: false, upsellTitle: 'Te faltan {amount} para el envío gratis. Sumá:', homeCats: [],
+      tightHome: true, smallHeadings: true, liftCookie: true
     },
 
     flash: {
@@ -509,7 +510,7 @@
       '.tw-fl-t svg{width:22px;height:22px;fill:var(--fl-a);flex:none}',
       '.tw-fl-s{font-size:13px;opacity:.75;margin-top:2px}',
       '.tw-fl-timer{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}',
-      '.tw-fl-timer b{display:inline-block;min-width:30px;text-align:center;background:rgba(255,255,255,.14);border-radius:6px;padding:4px 5px;font-variant-numeric:tabular-nums;font-size:15px}',
+      '.tw-fl-timer b{display:inline-block;min-width:30px;text-align:center;background:rgba(127,127,127,.16);background:color-mix(in srgb,var(--fl-c) 12%,transparent);border-radius:6px;padding:4px 5px;font-variant-numeric:tabular-nums;font-size:15px}',
       '.tw-fl-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);gap:10px;overflow-x:auto;padding:0 16px 4px;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}',
       '.tw-fl-row::-webkit-scrollbar{display:none}',
       '@media (max-width:767px){.tw-fl-row{grid-auto-columns:44%}.tw-fl-t{font-size:18px}}',
@@ -531,6 +532,7 @@
       '.tw-flp-pr s{color:#8a7f78;font-size:13px;margin-left:6px}',
       '.tw-flp-n{font-size:12px;color:#6b605a}',
       '.tw-flp-n span{font-variant-numeric:tabular-nums;font-weight:700;color:#2b201d}',
+      '.tw-flc{font-size:12px;line-height:1.3;color:var(--fl-a);font-weight:600;margin:2px 0 4px}.tw-flc b{font-size:14px;font-weight:800}',
       '.tw-flb{position:absolute;bottom:8px;left:8px;z-index:3;background:var(--fl-a);color:#fff;font:800 12px/1 system-ui,sans-serif;border-radius:999px;padding:5px 8px;pointer-events:none}',
       '.tw-hc a{flex:0 0 auto;width:68px;display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:#2b201d;font-size:12px;font-weight:600;text-align:center;line-height:1.15}',
       '.tw-hc-i{width:62px;height:62px;border-radius:50%;overflow:hidden;background:#fff;display:grid;place-items:center;font-size:22px;border:2px solid #fff;box-shadow:0 0 0 1px #e8e4df}',
@@ -2463,6 +2465,13 @@
         if (getComputedStyle(imgBox).position === 'static') imgBox.style.position = 'relative';
         var b = el('span', { 'class': 'tw-flb tw-root', text: String(cfg.cardText).replace('{pct}', it.pct) });
         flashVars(b, cfg); imgBox.appendChild(b);
+        // Precio con la oferta debajo del precio del tema (el del tema sigue siendo el de lista)
+        var pe = $(S.cardPrice, card);
+        if (pe && it.flash) {
+          var pc = pe.closest('.item-price-container, .product-item-price-container, .price-container') || pe;
+          var line = el('div', { 'class': 'tw-flc tw-root', html: '⚡ <b>' + esc(it.flash) + '</b> ' + esc(cfg.cardPriceText || 'con oferta relámpago') });
+          flashVars(line, cfg); insertAfter(line, pc);
+        }
         card.addEventListener('click', function () { emit('flash_click', { product: id, from: 'card' }); }, true);
       });
     }
@@ -2727,6 +2736,30 @@
   /* ================================================================== */
   /* Mejoras de conversión: prolijidad en el celular                     */
   /* ================================================================== */
+  // Las barras fijas de abajo (envío gratis, barra de compra) tapaban el aviso de cookies del tema y su botón
+  // "Entendido": el aviso sube por encima de ellas, y el botón del raspá por encima del aviso.
+  function liftBottom() {
+    var vh = innerHeight, top = vh;
+    $$('.tw-fs.bottom, .tw-sticky').forEach(function (n) {
+      if (getComputedStyle(n).display === 'none') return;
+      var r = n.getBoundingClientRect();
+      if (r.height && r.top < vh && r.bottom > vh - 2 && r.width > innerWidth * 0.6) top = Math.min(top, r.top);
+    });
+    var bars = Math.max(0, Math.round(vh - top));
+    var ck = $('.js-notification-cookie-private.notification-fixed-bottom, .js-notification-cookie-private');
+    var ckOn = ck && getComputedStyle(ck).display !== 'none' && getComputedStyle(ck).visibility !== 'hidden' && ck.offsetHeight > 0;
+    if (ckOn && getComputedStyle(ck).position === 'fixed') {
+      var want = (bars + 8) + 'px';
+      if (ck.style.bottom !== want) ck.style.setProperty('bottom', want, 'important');
+    }
+    var la = $('.tw-launch');
+    if (la) {
+      if (ckOn) {
+        var cr = ck.getBoundingClientRect(), lr = la.getBoundingClientRect();
+        if (lr.left < cr.right && lr.right > cr.left) { la.style.bottom = Math.round(vh - cr.top + 8) + 'px'; la.__twLift = true; }
+      } else if (la.__twLift) { la.__twLift = false; relayoutBottom(); }
+    }
+  }
   function convBoost() {
     var cfg = C.convBoost;
     if (!cfg.enabled) return;
@@ -2741,7 +2774,15 @@
     if (cfg.compactCookie) css.push('@media (max-width:768px){.js-notification-cookie-private{padding:6px 10px!important;font-size:11px!important;line-height:1.3!important;align-items:center;gap:8px}.js-notification-cookie-private:not([style*="none"]){display:flex!important}.js-notification-cookie-private .notification-accept-btn{padding:4px 10px!important;font-size:11px!important;margin:0!important;white-space:nowrap}}');
     if (cfg.hideLauncherOnSticky) css.push('@media (max-width:768px){html.tw-sticky-on .tw-launch{display:none!important}}');
     if (cfg.compactHeader) css.push('@media (max-width:768px){.tw-hdr-compact .js-search-container{max-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;opacity:0;transition:max-height .2s,opacity .2s}.js-search-container{transition:max-height .2s,opacity .2s;max-height:80px}}');
+    // Inicio: menos espacio vacío debajo del banner (la línea divisoria del tema deja ~250 px en blanco)
+    if (cfg.tightHome && isHome()) css.push(
+      '.section-divider .divider-section{padding-top:12px!important;padding-bottom:12px!important}',
+      '.section-divider + .ns-section > :first-child{padding-top:24px!important}.section-divider + .ns-section .code-block > div:first-child{padding-top:0!important}',
+      '@media (max-width:768px){.section-image-with-text .section-full-width{padding-bottom:24px!important}}');
+    // Ficha: "Productos similares" y otros títulos de bloque del tema en un tamaño acorde a la página
+    if (cfg.smallHeadings && isProductPage()) css.push('.heading-block.h2{font-size:32px!important;line-height:1.15!important}@media (max-width:768px){.heading-block.h2{font-size:24px!important}}');
     var st = document.createElement('style'); st.textContent = css.join('\n'); document.head.appendChild(st);
+    if (cfg.liftCookie) setInterval(liftBottom, 700);
     // Si la descripción arranca repitiendo el nombre del producto como título, se oculta ese título
     if (cfg.dupTitle !== false && isProductPage()) {
       var norm = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); };
