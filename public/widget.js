@@ -460,6 +460,10 @@
       '.tw-bd-name{font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px;color:#1f1f1f}',
       '.tw-bd-pct{background:var(--bd-badge);color:var(--bd-badge-c);font-size:10px;font-weight:700;border-radius:4px;padding:2px 6px;line-height:1.4}',
       '.tw-bd-sub{font-size:12px;font-weight:600;opacity:.7;margin-top:2px}',
+      '.tw-bd-pct.tw-bd-fl{background:' + ((C.flash && C.flash.accent) || '#ff7a45') + ';color:#fff}',
+      '.tw-bd-flsub{color:' + ((C.flash && C.flash.accent) || '#ff7a45') + ';opacity:1}',
+      '.tw-flp.tw-flp-mini{padding:8px 12px;margin:0 0 10px;gap:10px}',
+      '.tw-flp-mini .tw-flp-i{width:28px;height:28px}.tw-flp-mini .tw-flp-i svg{width:15px;height:15px}',
       '.tw-size-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:12px 0 14px}',
       '.tw-size-tools .tw-link{margin:0!important}',
       '.tw-fit-link{display:inline-flex;align-items:center;gap:6px;margin:0;padding:7px 14px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;line-height:1.2;cursor:pointer}',
@@ -2123,14 +2127,16 @@
       tiers.forEach(function (t, i) {
         var on = i === sel, total = 0;
         for (var k = 0; k < t.qty; k++) total += unitPrice(on ? units[k] : units[0]);
-        var final = total * (1 - t.pct / 100);
+        // Con oferta relámpago, cada opción lleva el mayor de los dos descuentos (igual que en el carrito)
+        var fl = FLASH_PCT > 0 && FLASH_PCT >= t.pct, ep = Math.max(t.pct, FLASH_PCT);
+        var final = total * (1 - ep / 100);
         var opt = el('div', { 'class': 'tw-bd-opt' + (on ? ' on' : ''), role: 'radio', 'aria-checked': on ? 'true' : 'false', tabindex: '0' });
         opt.innerHTML = '<div class="tw-bd-head"><span class="tw-bd-radio"></span><div class="tw-bd-info">' +
-          '<div class="tw-bd-name">' + esc(t.label) + (t.pct ? ' <b class="tw-bd-pct">' + t.pct + '%</b>' : '') + '</div>' +
-          (t.sub ? '<div class="tw-bd-sub">' + esc(t.sub) + '</div>' : '') +
+          '<div class="tw-bd-name">' + esc(t.label) + (ep ? ' <b class="tw-bd-pct' + (fl ? ' tw-bd-fl' : '') + '">' + (fl ? '⚡ ' : '') + ep + '%</b>' : '') + '</div>' +
+          (fl ? '<div class="tw-bd-sub tw-bd-flsub">' + esc(C.flash.productText || 'Oferta relámpago') + (t.qty > 1 ? ' en las ' + t.qty : '') + '</div>' : t.sub ? '<div class="tw-bd-sub">' + esc(t.sub) + '</div>' : '') +
           (t.tag ? '<span class="tw-bd-tag">' + esc(t.tag) + '</span>' : '') +
           (shipFree(final) ? '<span class="tw-bd-ship">🚚 ' + esc(C.convBoost.shipTagText || '+ envío gratis') + '</span>' : '') + '</div>' +
-          '<div class="tw-bd-price">' + (t.pct ? '<s>' + money(total) + '</s>' : '') + '<strong>' + money(final) + '</strong></div></div>';
+          '<div class="tw-bd-price">' + (ep ? '<s>' + money(total) + '</s>' : '') + '<strong>' + money(final) + '</strong></div></div>';
         if (on && opts.length) {
           var vars = el('div', { 'class': 'tw-bd-vars' });
           var cols = (t.qty > 1 ? '18px ' : '') + opts.map(function () { return '1fr'; }).join(' ');
@@ -2176,6 +2182,7 @@
       box.appendChild(err);
     }
     render();
+    bundleRerender = render;
     syncNative(units[0]);
 
     // Agrupa las unidades por variante: [{vals, n, v}]
@@ -2336,6 +2343,7 @@
   /* ================================================================== */
   /* Ofertas relámpago (las elige el servidor cada día)                  */
   /* ================================================================== */
+  var FLASH_PCT = 0, bundleRerender = null; // oferta relámpago del producto que se está viendo
   var BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>';
   function flashDemo() {
     var end = new Date(); end.setHours(23, 59, 59, 0);
@@ -2422,6 +2430,20 @@
   function flashProduct(cfg, byId, ticks) {
     var it = PREVIEW && window.TW_PREVIEW_PAGE !== 'home' ? flashDemo().items[1] : isProductPage() ? byId[productId()] : null;
     if (!it || $('.tw-flp')) return;
+    FLASH_PCT = Number(it.pct) || 0;
+    var bd = $('.tw-bundle');
+    if (bd && bundleRerender) {
+      // Con "Lleva 1/2/3" los precios con la oferta ya están en las opciones: arriba va solo el aviso con el reloj
+      bundleRerender();
+      var mini = el('div', { 'class': 'tw-flp tw-flp-mini tw-root' });
+      flashVars(mini, cfg);
+      mini.innerHTML = '<span class="tw-flp-i">' + BOLT + '</span><div><div class="tw-flp-t">' + esc(cfg.productText) + ' −' + esc(it.pct) + '%</div>' +
+        '<div class="tw-flp-n">' + esc(cfg.timerText) + ' <span>00:00:00</span>' + (cfg.cartNote ? ' · ' + esc(cfg.cartNote) : '') + '</div></div>';
+      var sp2 = $('.tw-flp-n span', mini);
+      ticks.push(function (t) { sp2.textContent = t.join(':'); });
+      insertBefore(mini, bd);
+      return;
+    }
     var anchor = infoAnchor(); if (!anchor) return;
     var box = el('div', { 'class': 'tw-flp tw-root' });
     flashVars(box, cfg);
