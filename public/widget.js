@@ -502,7 +502,9 @@
       '.tw-stock{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:14px;font-weight:600;color:var(--tw-a)}',
       '.tw-stock-bar{flex:1;max-width:160px;height:6px;border-radius:3px;background:rgba(0,0,0,.08);overflow:hidden}.tw-stock-bar i{display:block;height:100%;background:var(--tw-a);border-radius:3px}',
       '.tw-live{display:inline-flex;align-items:center;gap:8px;margin:8px 0;padding:6px 12px;border-radius:999px;background:#fff1f0;color:#b42318;font-size:13px;font-weight:600}',
-      '.tw-live i{width:8px;height:8px;border-radius:50%;background:#ef4444;animation:twp 1.4s infinite}@keyframes twp{0%{box-shadow:0 0 0 0 rgba(239,68,68,.6)}100%{box-shadow:0 0 0 10px rgba(239,68,68,0)}}',
+      // El anillo late con transform/opacity (los resuelve la placa de video). Con box-shadow animado
+      // el navegador repintaba la página entera en cada cuadro y el scroll se trababa.
+      '.tw-live i{position:relative;width:8px;height:8px;border-radius:50%;background:#ef4444}.tw-live i:after{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(239,68,68,.6);animation:twp 1.4s infinite;will-change:transform,opacity}@keyframes twp{0%{transform:scale(1);opacity:1}100%{transform:scale(3.5);opacity:0}}@media (prefers-reduced-motion:reduce){.tw-live i:after{animation:none}}',
       /* size chart / tables */
       '.tw-link{display:inline-block;margin:8px 0;background:none;border:0;padding:0;font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;color:inherit}',
       '.tw-tbl{width:100%;border-collapse:collapse;font-size:14px}.tw-tbl th,.tw-tbl td{padding:10px 8px;text-align:center;border-bottom:1px solid #eee}',
