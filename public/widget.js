@@ -705,7 +705,21 @@
     var off = bottomStack.sticky + bottomStack.countdown;
     var wa = $('.tw-wa'); if (wa) wa.style.bottom = (C.whatsapp.bottomOffset + off) + 'px';
     var la = $('.tw-launch'); if (la) la.style.bottom = (16 + off) + 'px';
-    $$('.tw-toast').forEach(function (t) { t.style.bottom = (20 + off) + 'px'; });
+    $$('.tw-toast').forEach(function (t) {
+      var base = 20 + off;
+      t.style.bottom = base + 'px';
+      // Si el botón del Raspá o el de WhatsApp quedan debajo, la notificación de compras se ubica arriba de ellos
+      try {
+        var tr = t.getBoundingClientRect(), mb = parseFloat(getComputedStyle(t).marginBottom) || 0, need = base;
+        [$('.tw-launch'), $('.tw-wa')].forEach(function (o) {
+          if (!o) return;
+          var r = o.getBoundingClientRect();
+          if (!r.width || !r.height || r.right <= tr.left || r.left >= tr.right) return;
+          need = Math.max(need, window.innerHeight - r.top + 10 - mb);
+        });
+        if (need > base) t.style.bottom = Math.round(need) + 'px';
+      } catch (e) {}
+    });
   }
 
   /* ================================================================== */
