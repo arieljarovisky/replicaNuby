@@ -1,0 +1,21 @@
+{
+  "id": "/admin",
+  "name": "NubeBoost",
+  "short_name": "NubeBoost",
+  "description": "Ventas, carritos y campañas de tu tienda",
+  "lang": "es-AR",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#f4f3ef",
+  "theme_color": "#1c1b19",
+  "icons": [
+    { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Carritos abandonados", "short_name": "Carritos", "url": "/admin#/carts", "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Campañas", "url": "/admin#/campaigns", "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

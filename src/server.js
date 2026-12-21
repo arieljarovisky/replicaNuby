@@ -11,6 +11,8 @@ const reviews = require('./reviews');
 const bundles = require('./bundles');
 const rr = require('./reviewRequests');
 const flash = require('./flash');
+const { salesSummary, todaySummary } = require('./sales');
+const alerts = require('./alerts');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -118,7 +120,8 @@ app.post('/webhooks/:kind', express.raw({ type: '*/*', limit: '1mb' }), asyncH(a
       if (kind === 'tiendanube') {
         if (!store) return;
         if (payload.event === 'product/updated') await jobs.processRestockForProduct(store, payload.id);
-        else if (payload.event === 'order/created') await jobs.handleOrderCreated(store, payload.id);
+        else if (payload.event === 'order/created') { await jobs.handleOrderCreated(store, payload.id); await alerts.checkSales(store); }
+        else if (payload.event === 'order/paid') await alerts.checkSales(store);
         else if (payload.event === 'app/uninstalled') {
           await query('UPDATE stores SET access_token=NULL, uninstalled_at=now() WHERE id=$1', [store.id]);
           storeCache.delete(String(store.id));
@@ -474,6 +477,8 @@ app.post('/api/reviews/import', express.json({ limit: '5mb' }), asyncH(async (re
 /* Panel de administración                                             */
 /* ------------------------------------------------------------------ */
 app.get('/', (req, res) => res.redirect('/admin'));
+// App instalable: el service worker va en la raíz para poder abarcar /admin
+app.get('/sw.js', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC_DIR, 'sw.js')));
 app.get('/health', (req, res) => res.json({ ok: true }));
 
 app.get('/admin/login', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'login.html')));
@@ -606,39 +611,6 @@ function range(req) {
   return [isNaN(from) ? new Date(Date.now() - 29 * 86400000) : from, isNaN(to) ? new Date() : to];
 }
 
-// Ventas del período desde Tiendanube (cacheado 10 min): pedidos, facturación y pedidos con cupones de la app
-const salesCache = new Map();
-async function salesSummary(store, from, to) {
-  const key = `${store.id}|${from.toISOString().slice(0, 13)}|${to.toISOString().slice(0, 13)}`;
-  const hit = salesCache.get(key);
-  if (hit && hit.exp > Date.now()) return hit.v;
-  const orders = [];
-  for (let page = 1; page <= 15; page++) {
-    let list;
-    try { list = await tn.get(store, `/orders?created_at_min=${encodeURIComponent(from.toISOString())}&created_at_max=${encodeURIComponent(to.toISOString())}&per_page=200&page=${page}&fields=id,number,coupon,payment_status,status,total,created_at`); }
-    catch (e) { if (e.status === 404) break; throw e; }
-    if (!Array.isArray(list) || !list.length) break;
-    orders.push(...list);
-    if (list.length < 200) break;
-  }
-  const paid = (o) => ['paid', 'authorized'].indexOf(String(o.payment_status || '').toLowerCase()) > -1 && o.status !== 'cancelled';
-  const valid = orders.filter((o) => o.status !== 'cancelled');
-  const withPrefix = (pre) => {
-    const l = valid.filter((o) => (o.coupon || []).some((c) => String(c.code || '').toUpperCase().indexOf(pre) === 0));
-    const pl = l.filter(paid);
-    return { orders: l.length, paid: pl.length, revenue: pl.reduce((a, o) => a + (Number(o.total) || 0), 0), pending: l.filter((o) => !paid(o)).reduce((a, o) => a + (Number(o.total) || 0), 0) };
-  };
-  const paidList = valid.filter(paid);
-  const revenue = paidList.reduce((a, o) => a + (Number(o.total) || 0), 0);
-  const v = {
-    orders: valid.length, paidOrders: paidList.length, revenue, avgTicket: paidList.length ? revenue / paidList.length : 0,
-    pendingOrders: valid.filter((o) => String(o.payment_status).toLowerCase() === 'pending').length,
-    scratch: withPrefix('REGALO'), cartCoupon: withPrefix('VOLVE')
-  };
-  salesCache.set(key, { v, exp: Date.now() + 10 * 60000 });
-  return v;
-}
-
 // Mejores clientes y regalo de cupón personal
 const vip = require('./vip');
 admin.get('/stores/:id/top-customers', asyncH(async (req, res) => {
@@ -686,6 +658,34 @@ admin.post('/stores/:id/vip-gift/:campaign/test', asyncH(async (req, res) => {
   const r0 = rows.find((x) => x.email === String(req.body.email || '').toLowerCase()) || rows[0];
   await require('./messaging').sendEmail(s.id, String(req.body.to), '[Prueba] ' + (cfg.theme ? 'Gracias por este año: te dejamos un regalo 🎁' : 'Te regalamos ' + Math.round(r0.percent) + '% OFF 💙'), vip.emailHtml(s, r0, cfg), 'vip_gift_test');
   res.json({ ok: true });
+}));
+
+admin.get('/stores/:id/today', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  res.json(await todaySummary(s));
+}));
+
+/* Avisos al celular */
+admin.get('/push/key', asyncH(async (req, res) => res.json({ key: (await alerts.vapid()).publicKey })));
+admin.post('/push/status', asyncH(async (req, res) => res.json(await alerts.status((req.body || {}).endpoint))));
+admin.post('/push/unsubscribe', asyncH(async (req, res) => { await alerts.unsubscribe((req.body || {}).endpoint); res.json({ ok: true }); }));
+admin.put('/push/prefs', asyncH(async (req, res) => {
+  const r = await alerts.setPrefs((req.body || {}).endpoint, (req.body || {}).prefs);
+  if (!r) return res.status(404).json({ error: 'Este celular no tiene los avisos activados' });
+  res.json(r);
+}));
+admin.post('/push/test', asyncH(async (req, res) => {
+  try { await alerts.sendTest((req.body || {}).endpoint); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+}));
+admin.post('/stores/:id/push/subscribe', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  let r;
+  try { r = await alerts.subscribe(s, (req.body || {}).subscription, (req.body || {}).prefs); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  // Para que la venta avise al instante; si falla, igual se revisa cada 5 minutos
+  if (s.access_token) tn.registerWebhooks(s, baseUrl(req)).catch((e) => console.warn('webhook order/paid', e.message));
+  res.json(r);
 }));
 
 admin.get('/stores/:id/stats', asyncH(async (req, res) => {
@@ -1300,7 +1300,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Error interno', detail: process.env.NODE_ENV === 'production' ? undefined : err.message });
 });
 
-migrate().then(() => reviews.migrate()).then(() => rr.migrate()).then(() => camp.migrate()).then(() => flash.migrate()).then(() => {
+migrate().then(() => reviews.migrate()).then(() => rr.migrate()).then(() => camp.migrate()).then(() => flash.migrate()).then(() => alerts.migrate()).then(() => {
   app.listen(PORT, () => console.log(`NubeBoost escuchando en :${PORT}`));
-  if (process.env.DISABLE_JOBS !== '1') { jobs.start(); camp.start(); }
+  if (process.env.DISABLE_JOBS !== '1') { jobs.start(); camp.start(); alerts.start(); }
 }).catch((e) => { console.error('Error de migración', e); process.exit(1); });

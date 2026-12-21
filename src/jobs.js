@@ -635,4 +635,4 @@ function start() {
   setInterval(tick, minutes * 60000);
 }
 
-module.exports = { start, tick, checkRecoveries, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };
+module.exports = { ordersAfterCart, isPaid, start, tick, checkRecoveries, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };

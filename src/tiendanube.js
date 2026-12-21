@@ -64,7 +64,7 @@ function pickLang(v) {
 
 async function registerWebhooks(store, baseUrl) {
   const url = `${baseUrl}/webhooks/tiendanube`;
-  const wanted = ['product/updated', 'order/created', 'app/uninstalled'];
+  const wanted = ['product/updated', 'order/created', 'order/paid', 'app/uninstalled'];
   let existing = [];
   try { existing = (await get(store, '/webhooks')) || []; } catch (e) { console.warn('webhooks list', e.message); }
   for (const event of wanted) {

@@ -2,7 +2,13 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c1b19">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NubeBoost">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-180.png">
 <title>NubeBoost · Panel</title>
 <style>
   :root{
@@ -181,11 +187,55 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
 .wa-status .ws>div{flex:1;min-width:220px}.wa-status .ws.ok{background:#f0fdf4;border-color:#bbf7d0}.wa-status .ws.warn{background:#fffbeb;border-color:#fde68a}.wa-status .ws.bad{background:#fef2f2;border-color:#fecaca}
 .send-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 @media(max-width:860px){.cart-tbl table thead{display:none}.cart-tbl table,.cart-tbl tbody,.cart-tbl tr,.cart-tbl td{display:block}.cart-tbl tr{position:relative;padding:12px 14px 12px 44px;border-bottom:1px solid var(--line)}.cart-tbl td{border:0;padding:2px 0}.cart-tbl td:first-child{position:absolute;left:14px;top:14px;padding:0}.cart-tbl td.num{text-align:left}.c-act{text-align:left;padding-top:8px!important}.auto-row{flex-wrap:wrap}}
+/* ---- app en el celular ---- */
+.topbar,.tabbar,.scrim{display:none}
+.offbar{background:#fff4d6;color:#6b4600;padding:10px 32px;font-weight:600;font-size:13px}.offbar[hidden]{display:none}
+.today{padding:18px 20px}.today-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}.today-h h2{margin:0}.today-h .muted{font-size:12px}.today-h .btn{margin-left:auto}
+.today-g{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.today-g span{color:var(--muted);font-size:13px}.today-g b{display:block;font-size:26px;margin:4px 0 2px;font-variant-numeric:tabular-nums}.today-g small{color:var(--muted);font-size:12px;display:block}
+.today-g a{color:inherit;text-decoration:none}
+.al-row{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line)}.al-row .sw{margin-top:2px}.al-row>div{flex:1}.al-row p{margin:3px 0 0;color:var(--muted);font-size:13px;line-height:1.45}
+.al-opt{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;font-weight:600}.al-opt input,.al-opt select{width:130px}
+.dates{display:flex;align-items:center;gap:10px;margin:22px 0 14px}.dates b{margin-right:auto;font-size:15px}
+.fn-row{display:grid;grid-template-columns:170px 1fr 120px;gap:10px;align-items:center;margin:6px 0}
+@media(max-width:860px){
+  .app{display:block}
+  body.drawer{overflow:hidden}
+  .topbar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:30;background:var(--ink);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;font-weight:700;font-size:16px}
+  .topbar i{width:26px;height:26px;border-radius:8px;background:var(--accent);color:var(--ink);display:grid;place-items:center;font-style:normal;font-size:14px}
+  .topbar small{margin-left:auto;font-weight:500;color:#c9c6bd;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  aside{position:fixed;inset:0 auto 0 0;width:min(290px,84vw);height:auto;z-index:60;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s;overflow-y:auto;padding:calc(18px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom))}
+  .drawer aside{transform:none;visibility:visible}
+  .drawer .scrim{display:block;position:fixed;inset:0;background:rgba(20,16,14,.5);z-index:55}
+  nav a{padding:13px 12px;font-size:15px}
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  .tabbar a,.tabbar button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;min-height:54px;font:inherit;font-size:11px;font-weight:600;color:var(--muted);text-decoration:none;background:none;border:0;cursor:pointer}
+  .tabbar svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar .on{color:var(--ink)}.tabbar .on svg{stroke-width:2.4}
+  main{padding:18px 16px calc(84px + env(safe-area-inset-bottom))}
+  .offbar{padding:10px 16px}
+  .savebar{padding:10px 16px;bottom:calc(55px + env(safe-area-inset-bottom));z-index:39;transform:translateY(200%)}.savebar span:first-child{font-size:13px}.savebar .btn{padding:9px 12px}
+  .toast{bottom:calc(74px + env(safe-area-inset-bottom));z-index:70;width:max-content;max-width:90vw}
+  input:not([type=checkbox]):not([type=radio]):not([type=color]),select,textarea,.cart-filters input,.cart-filters select{font-size:16px}
+  .card{padding:16px}.kpis{grid-template-columns:1fr 1fr;gap:10px}.kpi{padding:14px}.kpi b{font-size:21px;overflow-wrap:anywhere}
+  .rowi{grid-template-columns:1fr!important}.rowi .x{justify-self:end}
+  .card>table{display:block;overflow-x:auto}
+  .today-g{grid-template-columns:1fr 1fr;gap:16px}.today-g>:first-child{grid-column:1/-1}.today-g>:first-child b{font-size:34px}
+  .savebar{visibility:hidden}.savebar.on{visibility:visible}
+  .dates{flex-wrap:wrap}.dates b{flex-basis:100%}.dates input{flex:1;min-width:0;width:0}
+  .ed-head{flex-wrap:wrap}.ed-head>:nth-child(2){flex:1 1 calc(100% - 70px)}.ed-head .ic{align-self:flex-start}.ed-head .aud{width:100%}.ed-head .aud button{flex:1;padding:10px}
+  .auto-row{flex-wrap:wrap}.auto-txt{flex:1 1 calc(100% - 60px)}
+  .row{row-gap:12px}.row+.kpis,.row+.card{margin-top:12px}
+  .fn-row{grid-template-columns:1fr auto;gap:4px 10px;margin:12px 0}.fn-row>div{grid-column:1/-1;grid-row:2;height:12px!important}
+  .pv-ov{padding:0;align-items:flex-end}.pv-box{border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+}
 </style>
 </head>
 <body>
+<header class="topbar"><i>N</i>NubeBoost<small id="topStore"></small></header>
+<div class="offbar" id="offbar" role="status" hidden></div>
+<div class="scrim" id="scrim"></div>
 <div class="app">
-  <aside>
+  <aside id="menu">
     <div class="logo"><i>N</i>NubeBoost</div>
     <select id="storeSel" aria-label="Tienda"></select>
     <nav id="nav">
@@ -198,10 +248,18 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       <a href="#/carts" data-v="carts"><span>🛒</span>Carritos abandonados</a>
       <a href="#/campaigns" data-v="campaigns"><span>📣</span>Campañas</a>
       <a href="#/setup" data-v="setup"><span>⚙️</span>Instalación</a>
+      <a href="#/app" data-v="app"><span>📱</span>App y avisos</a>
     </nav>
-    <form method="post" action="/admin/logout"><button>Cerrar sesión</button></form>
+    <form method="post" action="/admin/logout" id="logout"><button>Cerrar sesión</button></form>
   </aside>
   <main id="view"></main>
+</div>
+<div class="tabbar" id="tabbar" role="navigation" aria-label="Accesos">
+  <a href="#/dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Inicio</a>
+  <a href="#/carts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="16" cy="19.5" r="1.3"/></svg>Carritos</a>
+  <a href="#/campaigns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l9 4V6l-9 4H4zM8 14l1 5h2l-1-4M19 10v4"/></svg>Campañas</a>
+  <a href="#/widget/flash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>Ofertas</a>
+  <button type="button" id="moreBtn" aria-controls="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Más</button>
 </div>
 <div class="savebar" id="savebar"><span>Tenés cambios sin guardar</span><span class="sp"></span><button class="btn ghost" id="discard">Descartar</button><button class="btn" id="saveBtn">Guardar cambios</button></div>
 <div class="toast" id="toast"></div>
@@ -234,12 +292,33 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
   function merge(a, b) { var o = clone(a); Object.keys(b || {}).forEach(function (k) { o[k] = isObj(o[k]) && isObj(b[k]) ? merge(o[k], b[k]) : clone(b[k]); }); return o; }
   function getPath(o, p) { return p.split('.').reduce(function (a, k) { return a == null ? undefined : a[k]; }, o); }
   function setPath(o, p, v) { var ks = p.split('.'), c = o; for (var i = 0; i < ks.length - 1; i++) { if (!isObj(c[ks[i]])) c[ks[i]] = {}; c = c[ks[i]]; } c[ks[ks.length - 1]] = v; }
+  // Lo único que se guarda en el celular para verlo sin conexión (sin datos de clientes)
+  var KEEP = /^\/(status|stores|stores\/\d+\/(config|today))$/, OFF = 'nb_off:';
+  function setOffline(v) {
+    if (!!state.offline === v) return;
+    state.offline = v;
+    var b = document.getElementById('offbar'); b.hidden = !v;
+    b.textContent = 'Sin conexión. Ves los últimos datos guardados; no se puede guardar ni enviar.';
+    if (!v && state.booted) { if (state.store) { if (!state.dirty) route(); } else boot(); }
+  }
   function api(path, opts) {
     opts = opts || {};
+    var isGet = !opts.method || opts.method === 'GET';
     return fetch('/admin/api' + path, { method: opts.method || 'GET', headers: opts.body ? { 'Content-Type': 'application/json' } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: 'same-origin' })
       .then(function (r) {
+        setOffline(false);
         if (r.status === 401) { location.href = '/admin/login'; throw new Error('auth'); }
-        return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Error'); return j; });
+        return r.json().then(function (j) {
+          if (!r.ok) throw new Error(j.error || 'Error');
+          if (isGet && KEEP.test(path)) { try { localStorage.setItem(OFF + path, JSON.stringify(j)); } catch (e) { /* sin espacio: no se guarda */ } }
+          return j;
+        });
+      }, function () {
+        if (!navigator.onLine) setOffline(true);
+        var hit = null;
+        if (isGet && KEEP.test(path)) { try { hit = JSON.parse(localStorage.getItem(OFF + path)); } catch (e) { hit = null; } }
+        if (hit) { setOffline(true); return hit; }
+        throw new Error(isGet ? 'Sin conexión. Probá de nuevo cuando tengas internet.' : 'Sin conexión: no se guardó ni se envió nada.');
       });
   }
   function toast(t) { var e = document.getElementById('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 2400); }
@@ -904,10 +983,26 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     return '<div class="card"><div class="row"><h2 style="margin:0">Primeros pasos</h2><span class="sp"></span><span class="muted">' + done + ' de ' + items.length + '</span></div><ul class="steps" style="margin-top:8px">' +
       items.map(function (it, i) { return '<li><span class="n' + (it[0] ? ' ok' : '') + '">' + (it[0] ? '✓' : i + 1) + '</span><div style="flex:1"><b>' + it[1] + '</b><div class="muted">' + it[2] + '</div></div>' + (it[0] ? '' : '<a class="btn ghost small" href="' + it[3] + '">Ir</a>') + '</li>'; }).join('') + '</ul></div>';
   }
+  function todayCard() {
+    var box = document.getElementById('today'), id = state.store.id;
+    box.innerHTML = '<div class="card today"><div class="muted">Cargando las ventas de hoy…</div></div>';
+    api('/stores/' + id + '/today').then(function (t) {
+      if (!box.isConnected) return;
+      state.todayAt = Date.now();
+      var d = t.today, y = t.yesterday, when = new Date(t.at), same = when.toDateString() === new Date().toDateString();
+      box.innerHTML = '<div class="card today"><div class="today-h"><h2>' + (same ? 'Hoy' : 'El ' + when.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })) + '</h2><span class="muted">hasta las ' + when.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + '</span><button type="button" class="btn ghost small" id="todayRe">Actualizar</button></div>' +
+        (d ? '<div class="today-g"><div><span>Ventas pagadas</span><b>' + money(d.revenue) + '</b><small>' + n(d.paidOrders) + (d.paidOrders === 1 ? ' pedido' : ' pedidos') + (d.pendingOrders ? ' · ' + n(d.pendingOrders) + ' sin pagar' : '') + (y ? ' · ayer a esta hora ' + money(y.revenue) : '') + '</small></div>' +
+          '<div><span>Conversión</span><b>' + pct(d.conversion) + '</b><small>' + n(d.visitors) + ' visitantes' + (y ? ' · ayer ' + pct(y.conversion) : '') + '</small></div>' : '<p class="muted">No pude leer las ventas de Tiendanube: ' + esc(t.error || '') + '</p><div class="today-g">') +
+        '<a href="#/carts"><span>Carritos para recuperar</span><b>' + n(t.carts.n) + '</b><small>' + money(t.carts.total) + ' en las últimas 48 h</small></a></div></div>';
+      document.getElementById('todayRe').onclick = function () { views.dashboard(); };
+    }).catch(function (e) { if (box.isConnected) box.innerHTML = '<div class="card today"><span class="muted">' + esc(e.message) + '</span></div>'; });
+  }
   views.dashboard = function () {
     if (!state.store) return noStore();
     var from = sessionStorage.getItem('nb_from') || today(29), to = sessionStorage.getItem('nb_to') || today(0);
-    view.innerHTML = '<div class="row"><div><h1>Inicio</h1><p class="sub">' + esc(state.store.name) + '</p></div><span class="sp"></span><input type="date" id="from" value="' + from + '"> <span class="muted">a</span> <input type="date" id="to" value="' + to + '"></div>' + checklist() + '<div id="dash"><div class="empty">Cargando…</div></div>';
+    view.innerHTML = '<div class="row"><div><h1>Inicio</h1><p class="sub">' + esc(state.store.name) + '</p></div></div>' + '<div id="today"></div>' + checklist() + '<div class="dates"><b>Período</b><input type="date" id="from" aria-label="Desde" value="' + from + '"><span class="muted">a</span><input type="date" id="to" aria-label="Hasta" value="' + to + '"></div><div id="dash"><div class="empty">Cargando…</div></div>';
+    todayCard();
+    if (state.offline) { document.getElementById('dash').innerHTML = '<div class="empty">El detalle por fechas aparece cuando vuelva la conexión.</div>'; return; }
     function load() {
       from = document.getElementById('from').value; to = document.getElementById('to').value;
       sessionStorage.setItem('nb_from', from); sessionStorage.setItem('nb_to', to);
@@ -932,7 +1027,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
           funnelHtml = '<div class="card"><h2>Embudo de compra</h2><p class="muted" style="margin:-4px 0 12px;font-size:12px">Desde el ' + dt(fn.since) + '. Cada paso cuenta personas distintas; el porcentaje es contra el paso anterior.</p>' +
             steps.map(function (st, i) {
               var prev = i ? steps[i - 1][1] : 0, w = Math.max(2, Math.round(st[1] / top * 100));
-              return '<div style="display:grid;grid-template-columns:170px 1fr 120px;gap:10px;align-items:center;margin:6px 0"><span>' + st[0] + '</span><div style="background:#eef1f7;border-radius:6px;height:22px"><div style="width:' + w + '%;height:100%;border-radius:6px;background:#2f5bea"></div></div><span class="num"><b>' + n(st[1]) + '</b>' + (i ? ' <small class="muted">' + pct(prev ? st[1] / prev : 0) + '</small>' : '') + '</span></div>';
+              return '<div class="fn-row"><span>' + st[0] + '</span><div style="background:#eef1f7;border-radius:6px;height:22px"><div style="width:' + w + '%;height:100%;border-radius:6px;background:#2f5bea"></div></div><span class="num"><b>' + n(st[1]) + '</b>' + (i ? ' <small class="muted">' + pct(prev ? st[1] / prev : 0) + '</small>' : '') + '</span></div>';
             }).join('') + '<p class="muted" style="font-size:12px;margin-top:8px">"Llegaron al checkout" suma los carritos abandonados que registró Tiendanube y los pedidos hechos.</p></div>';
         }
         var tw = s.tweaks, tweaksHtml = '';
@@ -2122,6 +2217,9 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     var v = wm ? 'widgets' : cm ? 'campaigns' : (views[hsh] ? hsh : 'dashboard');
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-v') === v); });
     preview.frame = null;
+    document.querySelectorAll('#tabbar a').forEach(function (a) { var h1 = a.getAttribute('href').slice(2), on = h1 === hsh || (h1 === v && !wm); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    drawer(false);
+    if (state.offline && v !== 'dashboard' && v !== 'app') { view.innerHTML = '<div class="empty"><b>Sin conexión</b><p>Esta sección necesita internet. Se abre sola cuando vuelva.</p><a class="btn ghost" href="#/dashboard">Ver el Inicio guardado</a></div>'; return; }
     if (wm && W(wm[1])) { if (!state.store) return noStore(); editor(W(wm[1])); } else if (cm) campaignEditor(cm[1]); else views[v]();
     window.scrollTo(0, 0);
   }
@@ -2135,7 +2233,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     var s = state.stores.filter(function (x) { return String(x.id) === String(id); })[0];
     if (!s) return Promise.resolve();
     localStorage.setItem('nb_store', s.id);
-    document.getElementById('storeSel').value = s.id;
+    document.getElementById('storeSel').value = s.id; document.getElementById('topStore').textContent = s.name;
     return api('/stores/' + s.id + '/config').then(function (r) { state.store = r.store; state.saved = r.config; state.draft = fullConfig(r.config); state.detected = r.detectedStyle; setDirty(false); });
   }
   function loadStores(prefer) {
@@ -2149,7 +2247,122 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     }).then(route);
   }
   document.getElementById('storeSel').onchange = function (e) { selectStore(e.target.value).then(route); };
-  api('/status').then(function (s) { state.status = s; }).catch(function () {}).then(function () { var m = location.hash.match(/store\/(\d+)/); return loadStores(m && m[1]); });
+  function boot() {
+    return api('/status').then(function (s) { state.status = s; }).catch(function () {}).then(function () { var m = location.hash.match(/store\/(\d+)/); return loadStores(m && m[1]); })
+      .then(function () { state.booted = true; push.sync(); if (!state.offline && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then(function (r) { r.active.postMessage({ warm: 1 }); }); }, function (e) { state.booted = true; if (e.message !== 'auth') { view.innerHTML = ''; view.appendChild(h('div', { 'class': 'empty' }, [h('p', { text: e.message }), h('button', { 'class': 'btn', type: 'button', text: 'Reintentar', onclick: boot })])); } });
+  }
+
+  /* ---------- app en el celular ---------- */
+  function drawer(on) {
+    var was = document.body.classList.contains('drawer'); document.body.classList.toggle('drawer', on);
+    var b = document.getElementById('moreBtn'); b.setAttribute('aria-expanded', on ? 'true' : 'false');
+    if (on) document.querySelector('#nav a').focus(); else if (was) b.focus();
+  }
+  document.getElementById('moreBtn').onclick = function () { drawer(true); };
+  document.getElementById('scrim').onclick = function () { drawer(false); };
+  document.getElementById('nav').addEventListener('click', function (e) { if (e.target.closest('a')) drawer(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('drawer')) drawer(false); });
+
+  var ua = navigator.userAgent, iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function installed() { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; }
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; if (location.hash === '#/app') views.app(); });
+  window.addEventListener('appinstalled', function () { installEvt = null; toast('NubeBoost quedó instalada'); });
+
+  var push = {
+    ok: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+    current: function () { return push.ok ? navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); }) : Promise.resolve(null); },
+    on: function (prefs) {
+      // El permiso se pide primero: el iPhone solo lo acepta como respuesta directa al toque
+      return Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') throw new Error('Los avisos están bloqueados. Activalos en los ajustes del celular, en Notificaciones → NubeBoost.');
+        return Promise.all([navigator.serviceWorker.ready, api('/push/key')]);
+      }).then(function (r) {
+        var raw = atob(r[1].key.replace(/-/g, '+').replace(/_/g, '/')), k = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) k[i] = raw.charCodeAt(i);
+        return r[0].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+      }).then(function (sub) { return api('/stores/' + state.store.id + '/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), prefs: prefs } }); })
+        .then(function (r) { push.remember(r.prefs); return r; });
+    },
+    remember: function (p) { try { if (p) localStorage.setItem('nb_push', JSON.stringify(p)); else localStorage.removeItem('nb_push'); } catch (e) { /* no es imprescindible */ } },
+    off: function () {
+      push.remember(null);
+      return push.current().then(function (s) { return s ? api('/push/unsubscribe', { method: 'POST', body: { endpoint: s.endpoint } }).then(function () { return s.unsubscribe(); }) : null; });
+    },
+    // El celular a veces renueva o pierde la suscripción: si estaban activados, se vuelven a conectar solos
+    sync: function () {
+      var saved = null; try { saved = JSON.parse(localStorage.getItem('nb_push')); } catch (e) { saved = null; }
+      if (!saved || !push.ok || state.offline || !state.store || Notification.permission !== 'granted') return;
+      push.current().then(function (s) { return s ? api('/push/status', { method: 'POST', body: { endpoint: s.endpoint } }) : { on: false }; })
+        .then(function (r) { if (!r.on) return push.on(saved); }).catch(function () {});
+    }
+  };
+
+  views.app = function () {
+    view.innerHTML = '<h1>App y avisos</h1><p class="sub">Usá NubeBoost como una app y enterate de las ventas sin entrar al panel.</p>';
+    var inst = h('div', { 'class': 'card' }, [h('h2', { text: 'Instalar la app' })]);
+    view.appendChild(inst);
+    if (installed()) inst.appendChild(h('p', { style: 'margin:0', html: '<span class="tag ok">✓ Instalada</span> La estás usando ahora.' }));
+    else if (installEvt) inst.appendChild(h('button', { 'class': 'btn', type: 'button', text: 'Instalar app', onclick: function () { var e = installEvt; installEvt = null; e.prompt(); e.userChoice.then(function () { if (location.hash === '#/app') views.app(); }); } }));
+    else inst.appendChild(h('ul', { 'class': 'steps', html: (iOS ? ['Abrí esta página en <b>Safari</b>.', 'Tocá <b>Compartir</b> (el cuadrado con la flecha hacia arriba).', 'Elegí <b>Agregar a inicio</b> y después <b>Agregar</b>.', 'Abrí NubeBoost desde el ícono nuevo e ingresá tu contraseña.']
+      : ['Abrí esta página en <b>Chrome</b> en tu celular.', 'Tocá el menú <b>⋮</b>.', 'Elegí <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.']).map(function (t, i) { return '<li><span class="n">' + (i + 1) + '</span><div>' + t + '</div></li>'; }).join('') }));
+
+    var al = h('div', { 'class': 'card' }); view.appendChild(al);
+    function msg(t) { al.innerHTML = '<h2>Avisos en este celular</h2><p class="muted" style="margin:0">' + t + '</p>'; }
+    if (iOS && !installed()) return msg('En iPhone los avisos funcionan solo con la app instalada. Instalala con los pasos de arriba, abrila desde el ícono y volvé a esta pantalla.');
+    if (!push.ok) return msg('Este navegador no permite avisos. Probá con Chrome, o con la app instalada en el iPhone.');
+    if (!state.store) return msg('Primero conectá tu tienda.');
+    if (state.offline) return msg('Conectate a internet para ver o cambiar los avisos.');
+    msg('Cargando…');
+    push.current().then(function (s) { return s ? api('/push/status', { method: 'POST', body: { endpoint: s.endpoint } }).then(function (r) { r.endpoint = s.endpoint; return r; }) : { on: false }; })
+      .then(draw).catch(function (e) { msg(esc(e.message)); });
+    function draw(r) {
+      if (!al.isConnected) return;
+      al.innerHTML = '<h2>Avisos en este celular</h2>';
+      if (!r.on) {
+        al.appendChild(h('p', { 'class': 'muted', style: 'margin:0 0 14px;line-height:1.5', text: 'Te avisamos de cada venta pagada, de los carritos abandonados de monto alto y, a la noche, del resumen del día. Después podés apagar los que no quieras.' }));
+        al.appendChild(h('button', { 'class': 'btn', type: 'button', text: 'Activar avisos', onclick: function (e) { var b = e.target; b.disabled = true; push.on().then(function () { toast('Avisos activados'); views.app(); }, function (x) { b.disabled = false; toast(x.message); }); } }));
+        return;
+      }
+      var p = r.prefs;
+      function save(ch, el, old) {
+        api('/push/prefs', { method: 'PUT', body: { endpoint: r.endpoint, prefs: ch } }).then(function (x) { r.prefs = p = x.prefs; push.remember(p); draw(r); toast('Guardado ✓'); }, function (e) { toast(e.message); draw(r); });
+      }
+      function row(k, t, d, extra) {
+        var inp = h('input', { type: 'checkbox', checked: p[k], 'aria-label': t, onchange: function () { var c = {}; c[k] = inp.checked; save(c); } });
+        al.appendChild(h('div', { 'class': 'al-row' }, [h('label', { 'class': 'sw' }, [inp, h('i')]), h('div', {}, [h('b', { text: t }), h('p', { text: d }), p[k] ? extra : null])]));
+      }
+      row('sales', 'Ventas pagadas', 'Un aviso por cada pedido que se paga.');
+      row('carts', 'Carritos de monto alto', 'Una hora después de que lo abandonan, si no hicieron el pedido.',
+        h('label', { 'class': 'al-opt' }, ['Desde $', h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1000', value: p.cartMin, onchange: function (e) { save({ cartMin: e.target.value }); } })]));
+      var sel = h('select', { onchange: function () { save({ dailyHour: Number(sel.value) }); } }, [18, 19, 20, 21, 22, 23].map(function (x) { return h('option', { value: String(x), text: x + ':00' }); })); sel.value = String(p.dailyHour);
+      row('daily', 'Resumen del día', 'Ventas, conversión y carritos para recuperar.', h('label', { 'class': 'al-opt' }, ['A las', sel]));
+      al.appendChild(h('div', { 'class': 'row', style: 'border-top:1px solid var(--line);padding-top:14px' }, [
+        h('button', { 'class': 'btn', type: 'button', text: 'Enviar una prueba', onclick: function (e) { var b = e.target; b.disabled = true; api('/push/test', { method: 'POST', body: { endpoint: r.endpoint } }).then(function () { b.disabled = false; toast('Enviado: te llega en unos segundos'); }, function (x) { b.disabled = false; toast(x.message); }); } }),
+        h('button', { 'class': 'btn ghost', type: 'button', text: 'Desactivar todos', onclick: function () { push.off().then(function () { toast('Avisos desactivados'); views.app(); }, function (x) { toast(x.message); }); } })]));
+    }
+  };
+
+  // Al cerrar sesión, este celular deja de recibir avisos y se borra lo guardado
+  document.getElementById('logout').addEventListener('submit', function (e) {
+    var f = this; e.preventDefault();
+    Object.keys(localStorage).forEach(function (k) { if (k.indexOf(OFF) === 0) localStorage.removeItem(k); });
+    var go = function () { f.submit(); }, wait = new Promise(function (r) { setTimeout(r, 4000); });
+    Promise.race([push.off().catch(function () {}), wait]).then(go, go);
+  });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/admin' }).catch(function (e) { console.warn('sw', e); });
+    navigator.serviceWorker.addEventListener('message', function (e) { var g = e.data && e.data.go; if (!g) return; if (location.hash === g) { if (!state.dirty) route(); } else location.hash = g; });
+  }
+  window.addEventListener('offline', function () { setOffline(true); });
+  window.addEventListener('online', function () { api('/status').catch(function () {}); });
+  // Al volver a la app después de un rato, el Inicio se actualiza solo
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    if (state.offline) api('/status').catch(function () {});
+    else if (/^(#\/dashboard)?$/.test(location.hash) && state.store && Date.now() - (state.todayAt || 0) > 120000) todayCard();
+  });
+  boot();
 })();
 </script>
 </body>
