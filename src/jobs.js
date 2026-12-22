@@ -7,6 +7,38 @@ const sf = require('./storefront');
 function cfgOf(store) { return store.config || {}; }
 
 /* ------------------------------------------------------------------ */
+/* Controles antes de cualquier recordatorio automático                */
+/* ------------------------------------------------------------------ */
+const HOUR = 3600000;
+// Horario de los envíos automáticos (hora de Argentina). Lo que cae afuera queda pendiente y sale cuando abre.
+function inSendWindow(cfg, now = Date.now()) {
+  if (cfg.quietHours === false) return true;
+  const num = (v, def) => (v == null || v === '' || !Number.isFinite(Number(v)) ? def : Number(v));
+  const from = num(cfg.sendFrom, 9), to = num(cfg.sendTo, 21);
+  const h = new Date(now - 3 * HOUR).getUTCHours();
+  return from <= to ? h >= from && h < to : h >= from || h < to;
+}
+// Pedidos de la tienda desde una fecha. Si Tiendanube falla, tira error: ante la duda no se manda.
+async function ordersSince(store, sinceMs) {
+  const out = [];
+  for (let page = 1; page <= 10; page++) {
+    const list = await tn.get(store, `/orders?created_at_min=${encodeURIComponent(new Date(sinceMs).toISOString())}&per_page=200&page=${page}&fields=id,number,contact_email,contact_phone,customer,payment_status,status,created_at`);
+    if (!Array.isArray(list) || !list.length) break;
+    out.push(...list);
+    if (list.length < 200) break;
+  }
+  return out;
+}
+// Mismo cliente: por email o por teléfono (mucha gente cambia o escribe mal uno de los dos)
+function sameCustomer(o, row, country) {
+  const c = o.customer || {}, low = (x) => String(x || '').trim().toLowerCase();
+  if (row.email && [o.contact_email, c.email].some((e) => low(e) === low(row.email))) return true;
+  const ph = msg.normalizePhone(row.phone, country);
+  return !!ph && [o.contact_phone, c.phone].some((p) => msg.normalizePhone(p, country) === ph);
+}
+const ms = (d) => new Date(d).getTime();
+
+/* ------------------------------------------------------------------ */
 /* Carritos abandonados                                                */
 /* ------------------------------------------------------------------ */
 async function syncAbandoned(store) {
@@ -57,6 +89,9 @@ async function syncAbandoned(store) {
        AND tn_created_at <= now() - ($2 || ' minutes')::interval ORDER BY tn_created_at LIMIT 50`,
     [store.id, String(delay)]
   );
+  if (!rows.length || !inSendWindow(cfg)) return { fetched, sent: 0, waiting: rows.length };
+  // Se mira también el día anterior al carrito: si acaba de comprar, no se le ofrece un descuento para "terminar" la compra
+  const orders = await ordersSince(store, ms(rows[0].tn_created_at) - 24 * HOUR);
   let sent = 0;
   const ch = channelsOf(cfg);
   for (const cart of rows) {
@@ -69,8 +104,9 @@ async function syncAbandoned(store) {
       await query(`UPDATE abandoned_carts SET status='skipped', error='sin teléfono ni email' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
       continue;
     }
-    // ¿Ya compró? (pedido con el mismo email después del carrito)
-    const after = await ordersAfterCart(store, cart);
+    // ¿Ya compró? (pedido con el mismo email o teléfono, desde 24 h antes del carrito)
+    const from = ms(cart.tn_created_at) - 24 * HOUR;
+    const after = orders.filter((o) => o.status !== 'cancelled' && ms(o.created_at) >= from && sameCustomer(o, cart, cfg.defaultCountry || '54'));
     if (after.some(isPaid)) {
       await query(`UPDATE abandoned_carts SET status='skipped', error='ya compró' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
       continue;
@@ -80,6 +116,13 @@ async function syncAbandoned(store) {
     if (unpaid && (cfg.pendingPay || {}).enabled) {
       await query(`UPDATE abandoned_carts SET status='skipped', error=$3 WHERE store_id=$1 AND id=$2`,
         [store.id, cart.id, 'tiene el pedido #' + (unpaid.number || unpaid.id) + ' pendiente de pago (se le recuerda el pago)']);
+      continue;
+    }
+    // ¿Mandó un comprobante al WhatsApp? Si el bot no contesta, se deja para la próxima revisión
+    let sig;
+    try { sig = await msg.paymentSignals(to, from); } catch (e) { console.warn('comprobante', store.id, e.message); continue; }
+    if (sig.receiptAt) {
+      await query(`UPDATE abandoned_carts SET status='skipped', error='mandó un comprobante por WhatsApp' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
       continue;
     }
     const r = await sendReminder(store, cart, cfg, ch);
@@ -394,6 +437,9 @@ async function syncPendingOrders(store, override) {
   const { rows } = await query(`SELECT * FROM pending_orders WHERE store_id=$1 AND status='pending'
       AND tn_created_at <= now() - ($2 || ' minutes')::interval AND tn_created_at >= $3 ORDER BY tn_created_at LIMIT 30`,
     [store.id, String(Math.round(delay * 60)), since]);
+  const fetchedN = Array.isArray(list) ? list.length : 0;
+  if (!rows.length || !inSendWindow(override || cfgOf(store).abandoned || {})) return { fetched: fetchedN, sent: 0, waiting: rows.length };
+  const orders = await ordersSince(store, ms(rows[0].tn_created_at));
   let sent = 0;
   for (const row of rows) {
     const bto = msg.normalizePhone(row.phone, cfg.defaultCountry || '54');
@@ -401,10 +447,25 @@ async function syncPendingOrders(store, override) {
       await query(`UPDATE pending_orders SET status='skipped', error='contacto bloqueado' WHERE store_id=$1 AND id=$2`, [store.id, row.id]);
       continue;
     }
+    // Volvió a comprar después: este pedido quedó reemplazado y no se le reclama
+    const newer = orders.find((o) => String(o.id) !== String(row.id) && o.status !== 'cancelled' && ms(o.created_at) > ms(row.tn_created_at) && sameCustomer(o, row, cfg.defaultCountry || '54'));
+    if (newer) {
+      await query(`UPDATE pending_orders SET status='skipped', error=$3 WHERE store_id=$1 AND id=$2`, [store.id, row.id, 'hizo otro pedido después (#' + (newer.number || newer.id) + ')']);
+      continue;
+    }
+    // Tiendanube deja la transferencia como "pendiente" hasta que alguien la marca pagada: el comprobante se le consulta al bot
+    const created = ms(row.tn_created_at);
+    let sig;
+    try { sig = await msg.paymentSignals(bto, created - HOUR); } catch (e) { console.warn('comprobante', store.id, e.message); continue; }
+    if (sig.receiptAt || (sig.fileAt && sig.fileAt >= created)) {
+      await query(`UPDATE pending_orders SET status='skipped', error=$3 WHERE store_id=$1 AND id=$2`,
+        [store.id, row.id, sig.receiptAt ? 'mandó un comprobante por WhatsApp: falta verificar el pago' : 'mandó una foto o archivo por WhatsApp después del pedido: puede ser el comprobante']);
+      continue;
+    }
     const r = await sendPendingReminder(store, row, cfg, channelsOf(cfg));
     if (r.ok) sent++;
   }
-  return { fetched: Array.isArray(list) ? list.length : 0, sent };
+  return { fetched: fetchedN, sent };
 }
 
 // Antes de escribir se vuelve a consultar el pedido: si ya se pagó o se canceló, no se manda nada
@@ -635,4 +696,4 @@ function start() {
   setInterval(tick, minutes * 60000);
 }
 
-module.exports = { ordersAfterCart, isPaid, start, tick, checkRecoveries, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };
+module.exports = { inSendWindow, ordersAfterCart, isPaid, start, tick, checkRecoveries, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };

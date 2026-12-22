@@ -194,6 +194,20 @@ async function logToBot(phone, name, text, source) {
   } catch (e) { console.warn('logToBot', e.message); return false; }
 }
 
+// Le pregunta al bot si ese teléfono mandó un comprobante (o cualquier foto/archivo) desde una fecha.
+// Tira error si el bot no contesta: quien llama no debe mandar el recordatorio en ese caso.
+async function paymentSignals(phone, sinceMs) {
+  const url = process.env.BOT_LOG_URL, key = process.env.NUBEBOOST_LOG_KEY;
+  if (!url || !key || !phone) return { receiptAt: null, fileAt: null };
+  const res = await fetch(new URL('/ext/payment-signals', url), {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-log-key': key },
+    body: JSON.stringify({ phone, since: new Date(sinceMs).toISOString() }), signal: AbortSignal.timeout(10000)
+  });
+  if (!res.ok) throw new Error('el bot respondió ' + res.status);
+  const d = await res.json();
+  return { receiptAt: d.receipt_at ? Date.parse(d.receipt_at) : null, fileAt: d.file_at ? Date.parse(d.file_at) : null };
+}
+
 let transporter = null;
 function emailConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -222,4 +236,4 @@ async function sendEmail(storeId, to, subject, html, kind, extra) {
   }
 }
 
-module.exports = { isBlocked, clearBlockCache, createTemplate, templateStatus, getTemplate, logToBot, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };
+module.exports = { isBlocked, clearBlockCache, createTemplate, templateStatus, getTemplate, logToBot, paymentSignals, normalizePhone, fill, sendWhatsAppTemplate, sendEmail, whatsappConfigured, emailConfigured };

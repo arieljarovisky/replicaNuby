@@ -1261,6 +1261,9 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     { k: 'enabled', l: 'Enviar recordatorios automáticos', t: 'bool', full: 1 },
     { k: 'delayMinutes', l: 'Enviar después de (minutos)', t: 'number', def: 60, help: '60 = una hora después de que dejó el carrito' },
     { k: 'maxAgeHours', l: 'No enviar a carritos de más de (horas)', t: 'number', def: 48 },
+    { k: 'quietHours', l: 'Mandar los recordatorios automáticos solo de día', t: 'bool', full: 1, def: true, help: 'Vale para carritos y pagos pendientes. Lo que cae fuera del horario sale cuando abre, y antes se revisa de nuevo que no haya pagado.' },
+    { k: 'sendFrom', l: 'Desde la hora', t: 'number', def: 9, when: ['quietHours', true] },
+    { k: 'sendTo', l: 'Hasta la hora', t: 'number', def: 21, when: ['quietHours', true], help: 'Hora de Argentina' },
     { k: 'email', l: 'Por email', t: 'bool', def: true },
     { k: 'whatsapp', l: 'Por WhatsApp', t: 'bool', def: true },
     { k: 'emailSubject', l: 'Asunto del email', t: 'text', full: 1, def: '¿Te olvidaste algo en tu carrito, {name}?', when: ['email', true] },
@@ -1384,6 +1387,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     var why = r.error || '';
     if (r.status === 'recovered') return { k: 'recovered', tag: 'ok', label: 'Recuperado', line: 'Compró después del recordatorio' + (r.recovered_total ? ': ' + money(r.recovered_total) : '') };
     if (r.status === 'skipped' && /ya compró/.test(why)) return { k: 'bought', tag: '', label: 'Ya compró', line: 'Compró por su cuenta' };
+    if (r.status === 'skipped' && /comprobante/.test(why)) return { k: 'bought', tag: '', label: 'Mandó comprobante', line: 'Lo mandó por WhatsApp' };
     if (r.status === 'failed') return { k: 'failed', tag: 'bad', label: 'No se pudo enviar', line: why };
     if (r.sent_at) return { k: 'sent', tag: 'blue', label: 'Contactado', line: (r.sent_via ? 'Por ' + r.sent_via.split(',').map(function (v) { return VIA[v] || v; }).join(' y ') + ', ' : '') + ago(r.sent_at) + (r.reminders > 1 ? ' (' + r.reminders + ' veces)' : '') };
     if (!r.email && !r.phone) return { k: 'nocontact', tag: '', label: 'Sin datos', line: 'No dejó email ni teléfono' };
@@ -1545,7 +1549,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       pane.appendChild(h('div', { 'class': 'row', style: 'margin-bottom:14px' }, [
         h('span', { 'class': 'muted', text: 'Lo que cambies acá vale para los envíos automáticos y para los que mandes a mano.' }), h('span', { 'class': 'sp' }),
         h('button', { 'class': 'btn', type: 'button', text: '👁 Ver cómo le llega al cliente', onclick: function () { showPreview(null); } })]));
-      pane.appendChild(sec('1', '¿Cuándo se manda?', 'Cuánto esperar desde que dejó el carrito, y hasta qué antigüedad vale la pena escribirle. Solo aplica al envío automático.', [fields(['delayMinutes', 'maxAgeHours'])]));
+      pane.appendChild(sec('1', '¿Cuándo se manda?', 'Cuánto esperar desde que dejó el carrito, y hasta qué antigüedad vale la pena escribirle. Solo aplica al envío automático.', [fields(['delayMinutes', 'maxAgeHours', 'quietHours', 'sendFrom', 'sendTo'])]));
       var ch = [fields(['email', 'whatsapp'])];
       if (!cfg.email && !cfg.whatsapp) ch.push(h('div', { 'class': 'pv-warn', text: 'Prendé al menos uno para que se pueda mandar el recordatorio.' }));
       if (cfg.whatsapp && !st.whatsapp) ch.push(h('div', { 'class': 'pv-warn', html: 'WhatsApp todavía no está conectado (faltan WA_TOKEN y WA_PHONE_NUMBER_ID en Railway). Detalle en <a href="#/setup">Instalación</a>.' }));
