@@ -1074,10 +1074,16 @@ admin.get('/stores/:id/reviews', asyncH(async (req, res) => {
   if (st) { params.push(st); where += ` AND status=$${params.length}`; }
   if (q) { params.push('%' + q + '%'); where += ` AND (author ILIKE $${params.length} OR body ILIKE $${params.length} OR product_name ILIKE $${params.length})`; }
   const [list, counts] = await Promise.all([
-    query(`SELECT id, product_id, product_name, variant, author, email, rating, body, images, verified, status, source, reply, created_at FROM reviews WHERE ${where} ORDER BY created_at DESC LIMIT 50 OFFSET ${(page - 1) * 50}`, params),
+    query(`SELECT id, product_id, product_name, variant, author, email, rating, body, images, verified, status, source, reply, order_id, created_at FROM reviews WHERE ${where} ORDER BY created_at DESC LIMIT 50 OFFSET ${(page - 1) * 50}`, params),
     query(`SELECT status, count(*)::int AS n, round(avg(rating)::numeric,2)::float AS avg, count(*) FILTER (WHERE product_id IS NULL)::int AS unmatched FROM reviews WHERE store_id=$1 GROUP BY status`, [s.id])
   ]);
-  res.json({ items: list.rows, counts: counts.rows });
+  res.json({ items: await rr.withCoupons(s, list.rows), counts: counts.rows });
+}));
+
+// Cupón por foto: generar el que faltó o reenviar el email
+admin.post('/stores/:id/reviews/:rid/coupon', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  try { res.json(await rr.couponAction(s, req.params.rid, (req.body || {}).action)); } catch (e) { sendErr(res, e); }
 }));
 
 admin.patch('/stores/:id/reviews/:rid', asyncH(async (req, res) => {

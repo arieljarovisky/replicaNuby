@@ -57,6 +57,7 @@ async function migrate() {
     ALTER TABLE review_requests ADD COLUMN IF NOT EXISTS sent_via TEXT;
     ALTER TABLE review_requests ADD COLUMN IF NOT EXISTS coupon_code TEXT;
     ALTER TABLE review_requests ADD COLUMN IF NOT EXISTS coupon_expires TEXT;
+    ALTER TABLE review_requests ADD COLUMN IF NOT EXISTS coupon_pct NUMERIC;
   `);
 }
 
@@ -352,25 +353,86 @@ async function submitFromOrder(store, row, b, saveImage) {
 
 /** Un cupón por pedido por subir fotos: se crea una sola vez y se reusa si vuelve a enviar. */
 async function photoCoupon(store, cfg, row) {
-  const fresh = await query('SELECT coupon_code, coupon_expires FROM review_requests WHERE id=$1', [row.id]);
-  const pct = photoPct(cfg);
-  const url = (code) => { const b = tn.storeUrl(store); return b ? `${b}/discount/${encodeURIComponent(code)}?redirect_to=%2F` : ''; };
-  if (fresh.rows[0] && fresh.rows[0].coupon_code) return { code: fresh.rows[0].coupon_code, pct, expires: fresh.rows[0].coupon_expires, url: url(fresh.rows[0].coupon_code) };
+  const saved = await savedCoupon(store, cfg, row.id);
+  if (saved) return saved;
+  const coupon = await createPhotoCoupon(store, cfg, row);
+  if (row.email && msg.emailConfigured()) sendCouponEmail(store, cfg, row, coupon).catch(() => {});
+  return coupon;
+}
+function couponOut(store, code, pct, expires) {
+  const b = tn.storeUrl(store);
+  return { code, pct, expires, url: b ? `${b}/discount/${encodeURIComponent(code)}?redirect_to=%2F` : '' };
+}
+async function savedCoupon(store, cfg, id) {
+  const r = (await query('SELECT coupon_code, coupon_expires, coupon_pct FROM review_requests WHERE id=$1', [id])).rows[0];
+  return r && r.coupon_code ? couponOut(store, r.coupon_code, Number(r.coupon_pct) || photoPct(cfg) || DEFAULTS.photoCoupon.pct, r.coupon_expires) : null;
+}
+async function createPhotoCoupon(store, cfg, row) {
   const sf = require('./storefront');
-  const pc = cfg.photoCoupon || {};
+  const pc = cfg.photoCoupon || {}, pct = photoPct(cfg);
   const c = await sf.createCoupon(store, { type: 'percentage', value: pct }, { prefix: pc.prefix || 'FOTO', days: Number(pc.days) || 30 });
-  await query('UPDATE review_requests SET coupon_code=$2, coupon_expires=$3 WHERE id=$1', [row.id, c.code, c.expires]);
-  const out = { code: c.code, pct, expires: c.expires, url: url(c.code) };
-  if (row.email && msg.emailConfigured()) {
-    const exp = new Date(c.expires).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
-    const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;color:#222;text-align:center">
-      <h2 style="margin:0 0 10px">¡Gracias por tu foto! 📸</h2><p style="font-size:15px">Acá tenés tu <b>${pct}% OFF</b> para la próxima compra en ${escH(store.name || 'la tienda')}:</p>
+  await query('UPDATE review_requests SET coupon_code=$2, coupon_expires=$3, coupon_pct=$4 WHERE id=$1', [row.id, c.code, c.expires, pct]);
+  return couponOut(store, c.code, pct, c.expires);
+}
+const couponDate = (v) => new Date(v).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
+function sendCouponEmail(store, cfg, row, c) {
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;color:#222;text-align:center">
+      <h2 style="margin:0 0 10px">¡Gracias por tu foto! 📸</h2><p style="font-size:15px">Acá tenés tu <b>${c.pct}% OFF</b> para la próxima compra en ${escH(store.name || 'la tienda')}:</p>
       <div style="display:inline-block;border:2px dashed #222;border-radius:10px;padding:10px 20px;font-size:22px;font-weight:bold;letter-spacing:2px;margin:10px 0">${escH(c.code)}</div>
-      <p style="font-size:12px;color:#777">Válido hasta el ${escH(exp)} · un solo uso</p>
-      ${out.url ? `<p style="margin:24px 0"><a href="${escH(out.url)}" style="background:${storeColor(store, cfg)};color:#fff;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold">Usar mi descuento</a></p>` : ''}</div>`;
-    msg.sendEmail(store.id, row.email, `Tu ${pct}% OFF por compartir tu foto`, html, 'review_photo_coupon').catch(() => {});
+      <p style="font-size:12px;color:#777">Válido hasta el ${escH(couponDate(c.expires))} · un solo uso</p>
+      ${c.url ? `<p style="margin:24px 0"><a href="${escH(c.url)}" style="background:${storeColor(store, cfg)};color:#fff;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold">Usar mi descuento</a></p>` : ''}</div>`;
+  return msg.sendEmail(store.id, row.email, `Tu ${c.pct}% OFF por compartir tu foto`, html, 'review_photo_coupon');
+}
+
+/** Mensaje para copiar y pegar a mano en WhatsApp. */
+function couponText(store, name, c) {
+  const n = firstName(name);
+  return `¡Hola${n ? ' ' + n : ''}! Gracias por tu opinión y por la foto 💛\n\nTe regalamos un ${c.pct}% OFF para tu próxima compra en ${store.name || 'la tienda'}. Tu cupón es *${c.code}*, vale hasta el ${couponDate(c.expires)} y es de un solo uso.` +
+    (c.url ? `\n\nEntrando desde este link se aplica solo: ${c.url}` : '');
+}
+
+/** Agrega a las reseñas del panel el cupón por foto de su pedido y si el email salió. */
+async function withCoupons(store, items) {
+  const cfg = cfgOf(store);
+  const orders = [...new Set(items.filter((r) => r.order_id).map((r) => String(r.order_id)))];
+  if (!orders.length) return items;
+  const { rows } = await query(
+    `SELECT q.order_id::text AS order_id, q.phone, q.name, q.email, q.coupon_code, q.coupon_expires, q.coupon_pct, m.status AS mail_status, m.created_at AS mail_at,
+            EXISTS (SELECT 1 FROM reviews v WHERE v.store_id=q.store_id AND v.order_id=q.order_id AND jsonb_array_length(v.images) > 0) AS has_photo
+     FROM review_requests q
+     LEFT JOIN LATERAL (SELECT status, created_at FROM messages WHERE store_id=q.store_id AND kind='review_photo_coupon' AND lower(recipient)=lower(q.email) ORDER BY id DESC LIMIT 1) m ON true
+     WHERE q.store_id=$1 AND q.order_id = ANY($2::bigint[])`, [store.id, orders]);
+  const by = Object.fromEntries(rows.map((r) => [r.order_id, r]));
+  return items.map((it) => {
+    const r = it.order_id && by[String(it.order_id)];
+    if (!r) return it;
+    if (!r.coupon_code) return r.has_photo && photoPct(cfg) ? { ...it, coupon: { missing: true } } : it;
+    const c = couponOut(store, r.coupon_code, Number(r.coupon_pct) || photoPct(cfg) || DEFAULTS.photoCoupon.pct, r.coupon_expires);
+    return { ...it, coupon: { ...c, expired: new Date(c.expires) < new Date(), text: couponText(store, it.author || r.name, c), phone: r.phone ? msg.normalizePhone(r.phone, cfg.defaultCountry || '54') : null, email: r.email || null, mailStatus: r.mail_status || null, mailAt: r.mail_at || null } };
+  });
+}
+
+/** Desde el panel: genera el cupón que faltó o vuelve a mandar el email. */
+async function couponAction(store, reviewId, action) {
+  if (!/^\d{1,15}$/.test(String(reviewId))) throw httpErr('Reseña inválida');
+  const cfg = cfgOf(store);
+  const row = (await query(`SELECT q.*, EXISTS (SELECT 1 FROM reviews v WHERE v.store_id=q.store_id AND v.order_id=q.order_id AND jsonb_array_length(v.images) > 0) AS has_photo
+                            FROM reviews r JOIN review_requests q ON q.store_id=r.store_id AND q.order_id=r.order_id WHERE r.store_id=$1 AND r.id=$2`, [store.id, reviewId])).rows[0];
+  if (!row) throw httpErr('Esta reseña no vino de un pedido');
+  let c = await savedCoupon(store, cfg, row.id);
+  if (action === 'create') {
+    if (c) return { ok: true };
+    if (!row.has_photo) throw httpErr('El cupón es solo para reseñas con foto');
+    if (!photoPct(cfg)) throw httpErr('El cupón por foto está apagado');
+    await createPhotoCoupon(store, cfg, row);
+    return { ok: true };
   }
-  return out;
+  if (action !== 'email') throw httpErr('Acción inválida');
+  if (!c) throw httpErr('Todavía no hay cupón para este pedido');
+  if (new Date(c.expires) < new Date()) throw httpErr('El cupón ya venció');
+  if (!row.email) throw httpErr('El pedido no tiene email');
+  try { await sendCouponEmail(store, cfg, row, c); } catch (e) { throw httpErr('No se pudo enviar: ' + e.message); }
+  return { ok: true };
 }
 
 function httpErr(m) { const e = new Error(m); e.status = 400; return e; }
@@ -482,4 +544,4 @@ function expiredHtml(store) {
 <p>Podés dejar tu opinión desde la página del producto${store ? ' en ' + escH(store.name || 'la tienda') : ''}.</p></body></html>`;
 }
 
-module.exports = { pageData, TEMPLATE_TEXT, photoPct, DEFAULTS, cfgOf, migrate, sync, sendTest, preview, stats, submitPublic, submitFromOrder, requestByToken, existingFor, pageHtml, expiredHtml, statusFor };
+module.exports = { withCoupons, couponAction, pageData, TEMPLATE_TEXT, photoPct, DEFAULTS, cfgOf, migrate, sync, sendTest, preview, stats, submitPublic, submitFromOrder, requestByToken, existingFor, pageHtml, expiredHtml, statusFor };
