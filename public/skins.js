@@ -274,11 +274,14 @@
     if (now !== want) { if (isIn) b.value = want; else b.textContent = want; }
   }
   function slides() { return X.$$('.js-product-slider > .swiper-wrapper > .swiper-slide'); }
-  var allPhotos = false, moreBtn = null;
+  var allPhotos = false, moreBtn = null, firstPick = null; // firstPick: color con que abrió la ficha
   function mainPhoto() {
     var list = slides(); if (!list.length) return;
     var v = lastApi && lastApi.variants.filter(function (x) { return lastApi.opts.every(function (o, j) { return j === lastApi.sizeIdx || !lastApi.vals[j] || String(x['option' + j]) === String(lastApi.vals[j]); }); })[0];
-    var m = v && v.image && list.filter(function (s) { return s.getAttribute('data-image') === String(v.image); })[0] || list[0];
+    var face = list.filter(function (s) { return s.classList.contains('nb-face'); })[0], now = lastApi ? lastApi.vals.filter(function (x, j) { return j !== lastApi.sizeIdx; }).join('|') : '';
+    if (lastApi && firstPick === null) firstPick = now;
+    // La foto con cara abre la ficha; al elegir otro color manda la foto de ese color
+    var m = face && (firstPick === null || now === firstPick) ? face : v && v.image && list.filter(function (s) { return s.getAttribute('data-image') === String(v.image); })[0] || list[0];
     list.forEach(function (s) { s.classList.toggle('nb-main', s === m); s.classList.remove('nb-odd'); });
     var rest = list.filter(function (s) { return s !== m; });
     // Con muchas fotos (una por color) la grilla muestra la principal y 4 más, y el resto con un botón
@@ -290,6 +293,11 @@
   }
   function gallery(undo) {
     var sl = X.$('.js-product-slider'), wrap = sl && sl.querySelector('.swiper-wrapper'); if (!wrap) return;
+    var ph = NB.face && NB.face(X.productId(), X.api || '');
+    if (ph && !wrap.querySelector('.nb-face')) {
+      var fs = X.el('div', { 'class': 'swiper-slide slider-slide nb-face' }, [X.el('img', { src: ph.src, srcset: ph.srcset, sizes: matchMedia(DESK).matches ? '640px' : '92vw', alt: (X.$('h1') || {}).textContent || '' })]);
+      wrap.insertBefore(fs, wrap.firstChild); undo.push(function () { fs.remove(); }); firstPick = null;
+    }
     var rc = X.C.reels || {}, it = rc.enabled && (rc.items || []).filter(function (r) { return r && r.video && String(r.productId) === X.productId(); })[0];
     if (it && !wrap.querySelector('.nb-vid')) {
       var box = X.el('div', { 'class': 'nb-vid' }), b = X.el('button', { type: 'button', 'aria-label': 'Ver el video del producto' });

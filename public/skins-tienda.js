@@ -253,7 +253,7 @@
       menu.extra.forEach(function (g, i) { m.appendChild(a(g.t, g.url, { 'class': 'x' + (i ? '' : ' x0') })); });
       add(m, function (n) { mob.appendChild(n); }, undo);
     }
-    cart(undo); photos(undo);
+    cart(undo); faces(undo); photos(undo);
     // El encabezado fijo va debajo de la barra de entrega, no tapado por ella
     var db = function () { var n = X.$('.tw-db'); document.documentElement.style.setProperty('--nb-db', (n ? n.offsetHeight : 0) + 'px'); };
     [0, 800, 3000].forEach(function (ms) { setTimeout(db, ms); }); addEventListener('resize', db);
@@ -269,6 +269,31 @@
     for (x = 0; x < s; x++) if (off(x, s - 2)) base++;
     return side > 8 && base === 0;
   };
+  // Productos cuya primera foto no mostraba la cara o se veía borrosa: public/fotos/<id>.webp, 3:4
+  var FACES = ' 198441668 198566910 198567719 198569039 198569282 198569415 198570003 198570255 198570771 198572061 198572245 198572494 198572683 198573060 198573498 198576969 198579284 211516503 211518587 211521058 211522005 239449810 239450057 244728221 302061344 302063225 302205065 302759111 353258979 353625410 379791108 ';
+  NB.face = function (id, api) {
+    if (!id || FACES.indexOf(' ' + id + ' ') < 0) return null;
+    var u = (api || '') + '/static/fotos/' + id;
+    return { src: u + '.webp', srcset: u + '-480.webp 480w, ' + u + '.webp 1000w' };
+  };
+  function faces(undo) {
+    var KEYS = ['src', 'srcset', 'data-src', 'data-srcset', 'sizes', 'data-sizes'];
+    function run() {
+      X.$$('.js-item-product:not(.js-quickshop-container)').forEach(function (c) {
+        if (c.nbf) return; c.nbf = 1;
+        var id = c.getAttribute('data-product-id'), o = NB.face(id, X.api || ''), im = o && c.querySelector('.product-item-image'); if (!im) return;
+        var old = KEYS.map(function (k) { return im.getAttribute(k); });
+        im.classList.remove('lazyload', 'lazyloading'); im.classList.add('lazyloaded');
+        im.setAttribute('loading', 'lazy'); im.removeAttribute('data-sizes');
+        im.setAttribute('sizes', matchMedia('(min-width:768px)').matches ? '25vw' : '50vw');
+        ['srcset', 'data-srcset'].forEach(function (k) { im.setAttribute(k, o.srcset); }); ['src', 'data-src'].forEach(function (k) { im.setAttribute(k, o.src); });
+        undo.push(function () { c.nbf = 0; KEYS.forEach(function (k, i) { if (old[i] == null) im.removeAttribute(k); else im.setAttribute(k, old[i]); }); if (!/\.(webp|jpe?g|png)/.test(old[0] || '') || /^data:/.test(old[0] || '')) im.classList.add('lazyload'); });
+      });
+    }
+    run();
+    var t, mo = new MutationObserver(function () { clearTimeout(t); t = setTimeout(run, 80); });
+    mo.observe(document.body, { childList: true, subtree: true }); undo.unshift(function () { mo.disconnect(); });
+  }
   function photos(undo) {
     var done = {};
     function paint(im, bg) {

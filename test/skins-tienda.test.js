@@ -72,3 +72,12 @@ test('wide: marca el producto suelto que se cortaría, no la foto con modelo', (
   assert.equal(S.wide(foto(14, 50, 20, 45), s), false, 'producto angosto');
   assert.equal(S.wide(foto(2, 62, 10, 64), s), false, 'modelo hasta el borde de abajo');
 });
+
+test('face: cada producto de la lista tiene su foto en los dos tamaños', () => {
+  const fs = require('node:fs'), dir = require('node:path').join(__dirname, '../public/fotos/');
+  const ids = fs.readdirSync(dir).filter((f) => !/-480/.test(f)).map((f) => f.replace('.webp', ''));
+  assert.ok(ids.length > 25);
+  ids.forEach((id) => { assert.ok(S.face(id, ''), id); assert.ok(fs.existsSync(dir + id + '-480.webp'), id); });
+  assert.equal(S.face('1', ''), null);
+  assert.equal(S.face('', ''), null);
+});
