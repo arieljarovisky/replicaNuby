@@ -112,6 +112,7 @@
       F + '.js-product-images-thumbs{display:none!important}',
       F + '.product-slide-link,' + F + '.nb-vid{background:#f3f2f2;display:block;position:relative;overflow:hidden}',
       F + '.product-slide-link img{mix-blend-mode:multiply}',
+      F + '.nb-face img{display:block;width:100%!important;max-width:none!important;height:auto;aspect-ratio:3/4;object-fit:cover}' + D + F + '.nb-face:not(.nb-main) img{aspect-ratio:100/117}}',
       F + '.nb-vid video,' + F + '.nb-vid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}',
       F + '.nb-vid button{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;cursor:pointer}',
       F + '.nb-vid button span{position:absolute;left:16px;top:16px;width:44px;height:44px;border-radius:50%;background:#fff;color:#121212;display:flex;align-items:center;justify-content:center}.nb-vid button svg{width:20px;height:20px}',
