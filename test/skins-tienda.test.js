@@ -73,11 +73,15 @@ test('wide: marca el producto suelto que se cortaría, no la foto con modelo', (
   assert.equal(S.wide(foto(2, 62, 10, 64), s), false, 'modelo hasta el borde de abajo');
 });
 
-test('face: cada producto de la lista tiene su foto en los dos tamaños', () => {
-  const fs = require('node:fs'), dir = require('node:path').join(__dirname, '../public/fotos/');
-  const ids = fs.readdirSync(dir).filter((f) => !/-480/.test(f)).map((f) => f.replace('.webp', ''));
-  assert.ok(ids.length > 25);
-  ids.forEach((id) => { assert.ok(S.face(id, ''), id); assert.ok(fs.existsSync(dir + id + '-480.webp'), id); });
+test('face: cada foto de la carpeta está en la lista, en los dos tamaños, y cada color declarado existe', () => {
+  const fs = require('node:fs'), P = require('node:path'), dir = P.join(__dirname, '../public/fotos/');
+  const all = fs.readdirSync(dir), base = all.filter((f) => !/-480/.test(f)).map((f) => f.replace('.webp', ''));
+  assert.ok(base.length > 40);
+  base.forEach((f) => assert.ok(all.includes(f + '-480.webp'), f));
+  base.filter((f) => !f.includes('-')).forEach((id) => assert.ok(S.face(id, ''), id));
+  base.filter((f) => f.includes('-')).forEach((f) => { const [id, ...c] = f.split('-'); assert.ok(S.face(id, '', c.join('-')).src.includes(f + '.webp'), f); });
+  assert.ok(S.face('198578274', '', 'Bordó').src.includes('198578274-bordo.webp'));
+  assert.equal(S.face('198566910', '', 'Fucsia'), null);
   assert.equal(S.face('1', ''), null);
   assert.equal(S.face('', ''), null);
 });

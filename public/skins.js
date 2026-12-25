@@ -281,9 +281,13 @@
     var v = lastApi && lastApi.variants.filter(function (x) { return lastApi.opts.every(function (o, j) { return j === lastApi.sizeIdx || !lastApi.vals[j] || String(x['option' + j]) === String(lastApi.vals[j]); }); })[0];
     var face = list.filter(function (s) { return s.classList.contains('nb-face'); })[0], now = lastApi ? lastApi.vals.filter(function (x, j) { return j !== lastApi.sizeIdx; }).join('|') : '';
     if (lastApi && firstPick === null) firstPick = now;
-    // La foto con cara abre la ficha; al elegir otro color manda la foto de ese color
-    var m = face && (firstPick === null || now === firstPick) ? face : v && v.image && list.filter(function (s) { return s.getAttribute('data-image') === String(v.image); })[0] || list[0];
+    // La foto con cara abre la ficha; al elegir otro color manda la foto de ese color, la nítida si la hay
+    var pc = face && now && NB.face(X.productId(), X.api || '', now), pd = face && NB.face(X.productId(), X.api || ''), pf = pc || pd, fi = face && face.querySelector('img');
+    if (fi && pf && fi.getAttribute('src') !== pf.src) { fi.srcset = pf.srcset; fi.src = pf.src; }
+    var m = face && (pc || firstPick === null || now === firstPick) ? face : v && v.image && list.filter(function (s) { return s.getAttribute('data-image') === String(v.image); })[0] || list[0];
     list.forEach(function (s) { s.classList.toggle('nb-main', s === m); s.classList.remove('nb-odd'); });
+    // La grande ocupa media pantalla: que el navegador no elija la versión chica
+    var mi = m && m.querySelector('img'); if (mi && matchMedia(DESK).matches) mi.sizes = '960px';
     var rest = list.filter(function (s) { return s !== m; });
     // Con muchas fotos (una por color) la grilla muestra la principal y 4 más, y el resto con un botón
     var cut = rest.length > 6 && !allPhotos;
