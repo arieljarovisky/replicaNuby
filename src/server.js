@@ -14,6 +14,7 @@ const flash = require('./flash');
 const { salesSummary, todaySummary } = require('./sales');
 const alerts = require('./alerts');
 const { skinStats } = require('./skinStats');
+const photos = require('./photos');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -1121,6 +1122,17 @@ admin.get('/stores/:id/categories', asyncH(async (req, res) => {
 admin.get('/stores/:id/product-categories', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   res.json(await sf.productCategories(s));
+}));
+
+// Cambia fotos de un producto en Tiendanube (dryRun: solo muestra lo que haría)
+admin.post('/stores/:id/product-photos', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.status(400).json({ error: 'La tienda no está conectada' });
+  const b = req.body || {}, swaps = Array.isArray(b.swaps) ? b.swaps : [];
+  if (!/^\d+$/.test(String(b.productId || '')) || !swaps.length || swaps.length > 30 ||
+    !swaps.every((x) => x && String(x.from || '').length > 8 && /^https:\/\//.test(x.src || ''))) return res.status(400).json({ error: 'Datos incompletos' });
+  try { res.json(await photos.replacePhotos(s, b.productId, swaps, { dryRun: !!b.dryRun })); }
+  catch (e) { res.status(502).json({ error: e.message }); }
 }));
 
 admin.get('/stores/:id/products', asyncH(async (req, res) => {
