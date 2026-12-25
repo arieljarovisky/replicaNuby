@@ -141,6 +141,9 @@
       applyDiscount: true, discountText: 'Oferta relámpago'
     },
 
+    // Diseño nuevo de la ficha (public/skins.js). Arranca en "Solo yo". split: % de visitas que lo ven al publicarlo
+    skinProduct: { enabled: true, audience: 'test', split: 100 },
+
     deliveryBar: {
       enabled: false, mode: 'auto', cutoffHour: 13, saturday: false, holidays: [],
       countdownText: 'Comprá dentro de', countdownEnd: 'y te llega', laterText: 'Comprá ahora y te llega',
@@ -235,7 +238,7 @@
   function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
 
   /* ---------- métricas ---------- */
-  var TRACKED = { pageview: 1, popup_view: 1, popup_close: 1, sticky_add: 1, whatsapp_click: 1, size_chart_open: 1, restock_view: 1, add_to_cart: 1, wishlist_add: 1, reel_click: 1, view360_open: 1, launcher_click: 1, scratch_reveal: 1 , size_missing: 1, upsell_click: 1, home_cat: 1, flash_click: 1};
+  var TRACKED = { pageview: 1, popup_view: 1, popup_close: 1, sticky_add: 1, whatsapp_click: 1, size_chart_open: 1, restock_view: 1, add_to_cart: 1, wishlist_add: 1, reel_click: 1, view360_open: 1, launcher_click: 1, scratch_reveal: 1 , size_missing: 1, upsell_click: 1, home_cat: 1, flash_click: 1, skin_view: 1};
   var queue = [];
   function visitorId() {
     var v = null;
@@ -2045,6 +2048,31 @@
   /* ================================================================== */
   /* Promos por cantidad: "Lleva 2 · Ahorrá 10%"                         */
   /* ================================================================== */
+  // Diseño nuevo de la ficha: decide qué versión ve esta persona. "Solo yo" ve siempre la nueva y no cuenta en la prueba.
+  var SKIN = false;
+  var SKIN_TOOLS = {
+    C: C, $: $, $$: $$, el: el, emit: function (n, d) { emit(n, d); }, form: function () { return mainForm(); }, button: function () { return mainAddToCart(); }, productId: function () { return productId(); },
+    headerBottom: function () { return stuckHeader(); },
+    barsHeight: function () { var h = 0; $$('.tw-fs.bottom, .tw-sticky.on').forEach(function (e) { var r = e.getBoundingClientRect(); if (r.height && getComputedStyle(e).display !== 'none') h = Math.max(h, innerHeight - r.top); }); return h; }
+  };
+  function stuckHeader() {
+    var b = 0;
+    $$('.js-head-main, header, .tw-db').forEach(function (e) { var st = getComputedStyle(e); if (st.position === 'fixed' || st.position === 'sticky') { var r = e.getBoundingClientRect(); if (r.top <= 2) b = Math.max(b, r.bottom); } });
+    return b;
+  }
+  function skinOff() { SKIN = false; document.documentElement.classList.remove('nb-ficha'); try { window.NBSkins.drop(); } catch (e) {} }
+  function skinStart() {
+    var cfg = C.skinProduct, NB = window.NBSkins;
+    if (!NB || !cfg || !cfg.enabled || !isProductPage() || !$('.product-columns')) return;
+    var test = cfg.audience === 'test' || PREVIEW;
+    var arm = test ? 'new' : NB.arm(visitorId(), 'product', cfg.split);
+    if (!test && Number(cfg.split) < 100) track('skin_view', { skin: 'product', arm: arm, product: productId() });
+    if (arm !== 'new') return;
+    NB.styles(document); document.documentElement.classList.add('nb-ficha'); SKIN = true;
+  }
+  function skinFinish() {
+    if (SKIN && !window.NBSkins.start(document, 'nb-ficha', function (undo) { window.NBSkins.product(SKIN_TOOLS, undo); })) skinOff();
+  }
   function bundleApplies(cfg, ctx) {
     if (cfg.scope === 'all' || PREVIEW) return true; // en la vista previa del panel se muestra siempre
     if (cfg.scope === 'products') return (cfg.products || []).some(function (p) { return String(p && typeof p === 'object' ? p.productId : p) === String(ctx.id); });
@@ -2187,7 +2215,7 @@
           vars.appendChild(hdr);
           for (var k2 = 0; k2 < t.qty; k2++) {
             (function (k) {
-              var row = el('div', { 'class': 'tw-bd-row', style: 'grid-template-columns:' + cols });
+              var row = el('div', { 'class': 'tw-bd-row', 'data-k': k, style: 'grid-template-columns:' + cols });
               if (t.qty > 1) row.appendChild(el('span', { 'class': 'tw-bd-n', text: String(k + 1) }));
               opts.forEach(function (o, j) {
                 var s2 = el('select', { 'aria-label': o.name + (t.qty > 1 ? ' ' + (k + 1) : '') });
@@ -2222,6 +2250,14 @@
         box.appendChild(opt);
       });
       box.appendChild(err);
+      if (SKIN) try { window.NBSkins.picker(SKIN_TOOLS, skinApi()); } catch (e) { if (window.console) console.warn('[nubeboost] ficha', e); skinOff(); }
+    }
+    // Lo que necesita el diseño nuevo para mostrar color y talle de la primera prenda con botones
+    function skinApi() {
+      var t = tiers[sel], sum = 0;
+      for (var k = 0; k < t.qty; k++) sum += unitPrice(units[k]);
+      return { box: box, opts: opts, vals: units[0].slice(), sizeIdx: sizeIdx, noDef: noDef, variants: variants, total: money(sum * (1 - Math.max(t.pct, FLASH_PCT) / 100)).replace('$ ', '$').replace(/,00$/, ''),
+        set: function (vals) { units[0] = vals.slice(); err.textContent = ''; syncNative(units[0]); render(); } };
     }
     render();
     bundleRerender = render;
@@ -2274,7 +2310,7 @@
         e.preventDefault(); e.stopImmediatePropagation();
         err.innerHTML = 'Elegí tu talle para agregarlo al carrito.' + (fitOpener ? ' <button type="button" class="tw-bd-fit">¿No sabés tu talle? Calculalo</button>' : '');
         var fb = $('.tw-bd-fit', err); if (fb) fb.onclick = function () { fitOpener && fitOpener(); };
-        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (SKIN && units[0][sizeIdx] === '') window.NBSkins.needSize(); else box.scrollIntoView({ behavior: 'smooth', block: 'center' });
         $$('.tw-bd-opt.on select.tw-bd-empty', box).forEach(function (x) { x.classList.add('tw-bd-need'); });
         emit('size_missing', { product: productId() });
         return;
@@ -2909,7 +2945,7 @@
     testerBadge();
     if (!PREVIEW) track('pageview', isProductPage() ? { product: productId() } : null);
     try { sessionStorage.setItem('tw_pv', String(Number(sessionStorage.getItem('tw_pv') || 0) + 1)); } catch (e) {}
-    [reviewLink, countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales, cartUpsell, homeCats, flash, welcomeHint].forEach(function (fn) {
+    [skinStart, reviewLink, countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales, cartUpsell, homeCats, flash, welcomeHint, skinFinish].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
     relayoutBottom();

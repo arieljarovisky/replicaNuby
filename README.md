@@ -44,3 +44,14 @@ Node 20+, Express, PostgreSQL. Sin build. Pensado para Railway.
 npm install
 DATABASE_URL=postgres://... ADMIN_PASSWORD=algo npm run dev
 ```
+
+## Diseño nuevo de la ficha
+
+`public/skins.js` se antepone a `public/widget.js` en `/w/:storeId.js`. Se controla en Widgets → Diseño nuevo:
+
+- **Apagado**: la ficha queda como la arma el tema.
+- **Solo yo** (valor inicial): se ve abriendo la tienda con `?nb_test=1`.
+- **Mitad y mitad**: compara la nueva con la actual; el resultado sale en Inicio ("Ficha nueva contra actual").
+- **Todos**.
+
+Todo el CSS cuelga de `html.nb-ficha`. Si algo falla al armarla, se quita la clase y vuelve la ficha del tema. Las pruebas están en `test/skins.test.js` y `test/skins.stats.test.js` (esta última necesita `DATABASE_URL`).

@@ -1,0 +1,82 @@
+[
+{
+"id": 1455294200,
+"option0": "P",
+"option1": "Natural",
+"option2": null,
+"stock": 25,
+"available": true,
+"price_number": 70476,
+"image": 1348495512
+},
+{
+"id": 1455294216,
+"option0": "P",
+"option1": "Negro",
+"option2": null,
+"stock": 41,
+"available": true,
+"price_number": 70476,
+"image": 1348495510
+},
+{
+"id": 1455294192,
+"option0": "M",
+"option1": "Natural",
+"option2": null,
+"stock": 28,
+"available": true,
+"price_number": 70476,
+"image": 1348495512
+},
+{
+"id": 1455294208,
+"option0": "G",
+"option1": "Natural",
+"option2": null,
+"stock": 14,
+"available": true,
+"price_number": 70476,
+"image": 1348495512
+},
+{
+"id": 1455294214,
+"option0": "M",
+"option1": "Negro",
+"option2": null,
+"stock": 19,
+"available": true,
+"price_number": 70476,
+"image": 1348495510
+},
+{
+"id": 1455294219,
+"option0": "G",
+"option1": "Negro",
+"option2": null,
+"stock": 30,
+"available": true,
+"price_number": 70476,
+"image": 1348495510
+},
+{
+"id": 1455294212,
+"option0": "GG",
+"option1": "Natural",
+"option2": null,
+"stock": 0,
+"available": false,
+"price_number": 70476,
+"image": 1348495512
+},
+{
+"id": 1455294222,
+"option0": "GG",
+"option1": "Negro",
+"option2": null,
+"stock": 26,
+"available": true,
+"price_number": 70476,
+"image": 1348495510
+}
+]

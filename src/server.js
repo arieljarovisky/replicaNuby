@@ -13,6 +13,7 @@ const rr = require('./reviewRequests');
 const flash = require('./flash');
 const { salesSummary, todaySummary } = require('./sales');
 const alerts = require('./alerts');
+const { skinStats } = require('./skinStats');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -211,7 +212,8 @@ app.get('/oauth/callback', asyncH(async (req, res) => {
 /* ------------------------------------------------------------------ */
 /* API pública (la usa el script en la tienda)                         */
 /* ------------------------------------------------------------------ */
-const widgetSource = () => fs.readFileSync(path.join(PUBLIC_DIR, 'widget.js'), 'utf8');
+// skins.js (diseño nuevo de la ficha) va antes: widget.js lo usa al arrancar
+const widgetSource = () => ['skins.js', 'widget.js'].map((f) => fs.readFileSync(path.join(PUBLIC_DIR, f), 'utf8')).join('\n');
 let widgetCache = { src: widgetSource(), t: Date.now() };
 
 app.get('/w/:storeId.js', asyncH(async (req, res) => {
@@ -248,7 +250,7 @@ app.get('/w/:storeId.js', asyncH(async (req, res) => {
 
 app.use('/api', cors);
 
-const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal', 'size_missing', 'upsell_click', 'home_cat', 'flash_click']);
+const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal', 'size_missing', 'upsell_click', 'home_cat', 'flash_click', 'skin_view']);
 
 app.post('/api/e', rateLimit(240), asyncH(async (req, res) => {
   let body = req.body;
@@ -778,7 +780,7 @@ admin.get('/stores/:id/stats', asyncH(async (req, res) => {
     tweaks = { sizeMissing: pack('size_missing'), upsell: pack('upsell_click'), homeCat: { ...pack('home_cat'), top: cats } };
   } catch (e) { tweaks = { error: e.message }; }
   res.json({
-    sales, salesError, funnel, tweaks,
+    sales, salesError, funnel, tweaks, skins: await skinStats(s.id, from, to).catch(() => null),
     visitors: (byType.pageview || {}).u || 0,
     pageviews: (byType.pageview || {}).n || 0,
     popupViews,

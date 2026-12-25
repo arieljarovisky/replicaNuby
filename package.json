@@ -18,5 +18,8 @@
     "nodemailer": "^6.9.16",
     "pg": "^8.13.1",
     "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
   }
 }

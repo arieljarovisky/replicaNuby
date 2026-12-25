@@ -337,6 +337,9 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
   var POS = [['right', 'Derecha'], ['left', 'Izquierda']];
 
   var WIDGETS = [
+    { key: 'skinProduct', icon: '🎨', title: 'Ficha de producto nueva', group: 'Diseño nuevo', page: 'product', half: true,
+      desc: 'Fotos grandes, color y talle con botones, y la descripción en desplegables. En "Apagado" la ficha queda como la arma el tema. "Mitad y mitad" la compara con la actual: el resultado está en Inicio.',
+      sections: [] },
     { key: 'popup', icon: '🎁', title: 'Popup de descuento', group: 'Captar clientes', page: 'product', open: 'popup',
       desc: 'Raspa y gana, ruleta o cupón directo. Cada ganador recibe un cupón único creado en tu Tiendanube.',
       sections: [
@@ -540,16 +543,18 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       sections: [{ t: 'Botón', fields: [{ k: 'phone', l: 'Número', t: 'text', ph: '5491123456789', help: 'Con código de país, sin + ni espacios' }, { k: 'position', l: 'Posición', t: 'select', o: POS }, { k: 'tooltip', l: 'Globo de texto', t: 'text', full: 1 }, { k: 'message', l: 'Mensaje general', t: 'text', full: 1 }, { k: 'productMessage', l: 'Mensaje en un producto', t: 'text', full: 1 }] }] }
   ];
   function W(key) { return WIDGETS.filter(function (w) { return w.key === key; })[0]; }
-  function audienceOf(c) { c = c || {}; return !c.enabled ? 'off' : c.audience === 'test' ? 'test' : 'all'; }
-  function applyAudience(c, a) { c.enabled = a !== 'off'; c.audience = a === 'test' ? 'test' : 'all'; }
+  function audienceOf(c) { c = c || {}; return !c.enabled ? 'off' : c.audience === 'test' ? 'test' : Number(c.split) === 50 ? 'half' : 'all'; }
+  function applyAudience(c, a) { c.enabled = a !== 'off'; c.audience = a === 'test' ? 'test' : 'all'; if (a === 'half') c.split = 50; else if (a === 'all' && c.split != null) c.split = 100; }
   var AUD = [['off', 'Apagado'], ['test', 'Solo yo'], ['all', 'Todos']];
-  function audienceControl(current, onPick) {
+  // half: suma "Mitad y mitad" (la mitad de las visitas ve la versión nueva y la otra mitad la actual)
+  function audienceControl(current, onPick, half) {
     var box = h('div', { 'class': 'aud', role: 'radiogroup', onclick: function (e) { e.stopPropagation(); } });
-    AUD.forEach(function (o) {
+    (half ? [AUD[0], AUD[1], ['half', 'Mitad y mitad'], AUD[2]] : AUD).forEach(function (o) {
       box.appendChild(h('button', { type: 'button', role: 'radio', 'aria-checked': o[0] === current ? 'true' : 'false', 'class': o[0] + (o[0] === current ? ' on' : ''), text: o[1], onclick: function (e) {
         e.stopPropagation();
         if (o[0] === current) return;
         if (o[0] === 'all' && !confirm('Este widget lo van a ver todos los clientes de tu tienda. ¿Publicarlo?')) return;
+        if (o[0] === 'half' && !confirm('La mitad de los clientes de tu tienda va a ver la versión nueva y la otra mitad la actual. ¿Empezar la comparación?')) return;
         onPick(o[0]);
       } }));
     });
@@ -752,10 +757,10 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       view.appendChild(h('div', { 'class': 'group-t', text: g }));
       var gal = h('div', { 'class': 'gal' });
       WIDGETS.filter(function (w) { return w.group === g; }).forEach(function (w) {
-        var sw = audienceControl(audienceOf(state.saved[w.key]), function (a) {
+        var sw = audienceControl(audienceOf(state.saved[w.key] || DEF[w.key]), function (a) {
           var next = clone(state.saved); next[w.key] = next[w.key] || {}; applyAudience(next[w.key], a);
-          saveConfig(next, true).then(function () { toast(w.title + ': ' + { off: 'apagado', test: 'visible solo para vos', all: 'publicado para todos' }[a]); views.widgets(); });
-        });
+          saveConfig(next, true).then(function () { toast(w.title + ': ' + { off: 'apagado', test: 'visible solo para vos', half: 'comparando con la mitad de las visitas', all: 'publicado para todos' }[a]); views.widgets(); });
+        }, w.half);
         gal.appendChild(h('div', { 'class': 'wcard', role: 'button', tabindex: '0', onclick: function () { location.hash = '#/widget/' + w.key; }, onkeydown: function (e) { if (e.key === 'Enter') location.hash = '#/widget/' + w.key; } }, [
           h('div', { 'class': 'row' }, [h('div', { 'class': 'ic', text: w.icon }), sw]),
           h('b', { text: w.title }), h('p', { text: w.desc }),
@@ -786,7 +791,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       left.innerHTML = '';
       left.appendChild(h('button', { 'class': 'back', type: 'button', text: '← Todos los widgets', onclick: function () { location.hash = '#/widgets'; } }));
       left.appendChild(h('div', { 'class': 'ed-head' }, [h('div', { 'class': 'ic', text: w.icon }), h('div', { style: 'flex:1' }, [h('h1', { text: w.title, style: 'margin:0' }), h('div', { 'class': 'muted', text: w.desc })]),
-        audienceControl(audienceOf(obj), function (a) { applyAudience(obj, a); onChange(); render(); })]));
+        audienceControl(audienceOf(obj), function (a) { applyAudience(obj, a); onChange(); render(); }, w.half)]));
       if (audienceOf(obj) === 'test' && testUrl()) left.appendChild(h('div', { 'class': 'testbar', html: '<div style="flex:1">Solo vos lo ves. Guardá los cambios y abrí tu tienda en modo prueba para verlo funcionando de verdad.</div><a class="btn ghost small" target="_blank" rel="noopener" href="' + esc(testUrl()) + '">Abrir en modo prueba ↗</a>' }));
       if (w.key === 'popup' && state.store && !/write_coupons/.test(state.store.scope || '') && state.store.connected) {
         left.appendChild(h('div', { 'class': 'sec', html: '<span class="tag warn">Falta un permiso</span> Para crear cupones automáticos, la app necesita permiso de <b>Cupones</b>. Tocá "Reconectar" en <a href="#/setup">Instalación</a>. Mientras tanto se usa el código fijo de cada premio.' }));
@@ -1043,7 +1048,16 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
             row('Categorías del inicio', tw.homeCat, 'Tocaron una categoría de la fila con fotos') + '</table>' +
             (tw.homeCat.top && tw.homeCat.top.length ? '<p class="muted" style="font-size:12px;margin-top:10px">Categorías más tocadas: ' + tw.homeCat.top.map(function (c) { return esc(catName(c.url)) + ' (' + n(c.n) + ')'; }).join(' · ') + '</p>' : '') + '</div>';
         }
-        document.getElementById('dash').innerHTML = salesHtml + funnelHtml + tweaksHtml + '<div class="kpis">' +
+        // Ficha nueva contra actual: por debajo de 1.300 personas por versión la diferencia puede ser casualidad
+        var sk = s.skins && s.skins.product, skinHtml = '';
+        if (sk) {
+          var few = Math.min(sk.old.people, sk.new.people) < 1300;
+          var skRow = function (label, x) { return '<tr><td>' + label + '</td><td class="num">' + n(x.people) + '</td><td class="num">' + n(x.added) + '</td><td class="num"><b>' + pct(x.rate) + '</b></td></tr>'; };
+          skinHtml = '<div class="card"><h2>Ficha nueva contra actual</h2><p class="muted" style="margin:-4px 0 12px;font-size:12px">Personas que vieron cada ficha en el período y cuántas agregaron algo al carrito después.</p><table>' +
+            '<tr><th></th><th class="num">Personas</th><th class="num">Agregaron</th><th class="num">%</th></tr>' + skRow('Actual', sk.old) + skRow('Nueva', sk.new) + '</table>' +
+            '<p class="muted" style="font-size:12px;margin-top:10px">' + (few ? 'Todavía es pronto para decidir: hacen falta unas 1.300 personas por versión.' : 'Ya hay suficientes personas para detectar una diferencia grande. Una diferencia chica todavía puede ser casualidad.') + '</p></div>';
+        }
+        document.getElementById('dash').innerHTML = salesHtml + skinHtml + funnelHtml + tweaksHtml + '<div class="kpis">' +
           '<div class="kpi"><span>Visitantes únicos</span><b>' + n(s.visitors) + '</b><small>' + n(s.pageviews) + ' páginas vistas</small></div>' +
           '<div class="kpi"><span>Leads captados</span><b>' + n(s.leads) + '</b><small>' + pct(s.popupConversion) + ' de ' + n(s.popupViews) + ' popups vistos</small></div>' +
           '<div class="kpi"><span>Ventas recuperadas</span><b>' + money(s.carts.revenue) + '</b><small>' + n(s.carts.recovered) + ' de ' + n(s.carts.sent) + ' carritos contactados</small></div>' +
