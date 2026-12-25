@@ -173,9 +173,16 @@
   function add(node, place, undo) { place(node); undo.push(function () { node.remove(); }); return node; }
   function mark(node, cls, undo) { if (!node) return; node.classList.add(cls); undo.push(function () { node.classList.remove(cls); }); }
   function a(t, url, attrs) { var o = { href: url, text: t }; Object.keys(attrs || {}).forEach(function (k) { o[k] = attrs[k]; }); return X.el('a', o); }
-  function img(src, sizes, eager) {
-    var m = /^(https:\/\/acdn[^ ]+\/media\/[^/]+)\/source\.\w+$/.exec(src), o = { src: m ? m[1] + '/webp/1024.webp' : src, alt: '', loading: eager ? 'eager' : 'lazy' };
-    if (m) { o.srcset = m[1] + '/webp/640.webp 640w, ' + m[1] + '/webp/1024.webp 1024w'; o.sizes = sizes; }
+  // Fotos propias (/static/home/nombre-1600.webp): vienen en dos tamaños y el navegador elige según la pantalla
+  NB.photo = function (src, api) {
+    var own = /^(\/static\/home\/.+)-(\d+)\.webp$/.exec(src), th = /^(https:\/\/acdn[^ ]+\/media\/[^/]+)\/source\.\w+$/.exec(src);
+    if (own) return { src: api + src, srcset: api + own[1] + '-800.webp 800w, ' + api + src + ' ' + own[2] + 'w' };
+    if (th) return { src: th[1] + '/webp/1024.webp', srcset: th[1] + '/webp/640.webp 640w, ' + th[1] + '/webp/1024.webp 1024w' };
+    return { src: src };
+  };
+  function img(src, sizes) {
+    var o = NB.photo(src, X.api || ''); o.alt = ''; o.loading = 'lazy';
+    if (o.srcset) o.sizes = sizes;
     return X.el('img', o);
   }
   var LUPA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>';
@@ -300,7 +307,7 @@
       var g = X.el('div', { 'class': 'g' });
       (list || []).forEach(function (c) {
         if (!c || !c.t || !c.url || !c.img) return;
-        var im = img(c.img, cls === 'fav' ? '(min-width:768px) 70vw, 200vw' : '(min-width:768px) 45vw, 130vw'); if (c.pos) im.style.objectPosition = c.pos;
+        var im = img(c.img, cls === 'fav' ? '(min-width:768px) 34vw, 100vw' : '(min-width:768px) 34vw, 107vw'); if (c.pos) im.style.objectPosition = c.pos;
         var l = X.el('a', { href: c.url }, [im, X.el('span', { text: c.t })]);
         l.addEventListener('click', function () { X.emit('home_cat', { url: l.getAttribute('href') }); });
         g.appendChild(l);

@@ -46,3 +46,14 @@ test('filterSize: oculta lo que no tiene ese talle, también en tarjetas nuevas'
   assert.ok(c.classList.contains('nb-no'));
   assert.equal(S.filterSize([a, b, c], ''), 3);
 });
+
+test('photo: las fotos propias salen en dos tamaños y las de afuera quedan como están', () => {
+  assert.deepEqual(S.photo('/static/home/fajas-1600.webp', 'https://x'), { src: 'https://x/static/home/fajas-1600.webp', srcset: 'https://x/static/home/fajas-800.webp 800w, https://x/static/home/fajas-1600.webp 1600w' });
+  assert.deepEqual(S.photo('https://otro.com/a.jpg', 'https://x'), { src: 'https://otro.com/a.jpg' });
+});
+test('las fotos del inicio existen en los dos tamaños', () => {
+  const w = fs.readFileSync(path.join(__dirname, '..', 'public', 'widget.js'), 'utf8');
+  const l = [...w.matchAll(/'\/static\/(home\/[a-z-]+)-(\d+)\.webp'/g)];
+  assert.equal(l.length, 6);
+  l.forEach((m) => [m[2], '800'].forEach((n) => assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', m[1] + '-' + n + '.webp')), m[1] + n)));
+});

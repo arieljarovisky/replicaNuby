@@ -145,15 +145,15 @@
     skinProduct: {
       enabled: true, audience: 'test', split: 100,
       couponText: '15% OFF en tu primera compra', coupon: 'BIENVENIDOALUPO', installments: '6 cuotas sin interés', exchange: '30 días',
-      // pos: qué parte de la foto se ve al recortarla
+      // Fotos en public/home, armadas desde los originales de la sesión. pos: qué parte se ve al recortarla
       favs: [
-        { t: 'Comprar fajas', url: '/damas/fajas/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/2d6ae2fc-diseosinttulo2/source.webp', pos: '' },
-        { t: 'Bombachas', url: '/damas/bombachas/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/c1131b81-diseosinttulo46/source.png', pos: '' },
-        { t: 'Hombre', url: '/hombre/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/4661beb1-diseosinttulo3/source.webp', pos: '' }],
+        { t: 'Comprar fajas', url: '/damas/fajas/', img: '/static/home/fajas-1600.webp', pos: '50% 10%' },
+        { t: 'Bombachas', url: '/damas/bombachas/', img: '/static/home/bombachas-1500.webp', pos: '50% 20%' },
+        { t: 'Hombre', url: '/hombre/', img: '/static/home/hombre-1100.webp', pos: '75% 40%' }],
       cats: [
-        { t: 'Corpiños', url: '/damas/corpinos/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/e9bbed87-diseosinttulo1/source.png', pos: '' },
-        { t: 'Fajas con pierna', url: '/damas/fajas-con-pierna-y-bermudas/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/c4a5df91-diseosinttulo49/source.png', pos: '' },
-        { t: 'Bodies modeladores', url: '/damas/bodies-modeladores/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/624e83ce-diseosinttulo48/source.png', pos: '' }]
+        { t: 'Corpiños', url: '/damas/corpinos/', img: '/static/home/corpinos-1600.webp', pos: '' },
+        { t: 'Fajas con pierna', url: '/damas/fajas-con-pierna-y-bermudas/', img: '/static/home/con-pierna-1600.webp', pos: '' },
+        { t: 'Bodies modeladores', url: '/damas/bodies-modeladores/', img: '/static/home/bodies-1600.webp', pos: '' }]
     },
 
     deliveryBar: {
@@ -2063,7 +2063,7 @@
   // Diseño nuevo de la ficha: decide qué versión ve esta persona. "Solo yo" ve siempre la nueva y no cuenta en la prueba.
   var SKIN = false;
   var SKIN_TOOLS = {
-    C: C, $: $, $$: $$, el: el, emit: function (n, d) { emit(n, d); }, form: function () { return mainForm(); }, button: function () { return mainAddToCart(); }, productId: function () { return productId(); },
+    C: C, api: SERVER ? SERVER.api : '', $: $, $$: $$, el: el, emit: function (n, d) { emit(n, d); }, form: function () { return mainForm(); }, button: function () { return mainAddToCart(); }, productId: function () { return productId(); },
     headerBottom: function () { var h = $('.js-head-main'), d = $('.tw-db'); return document.documentElement.classList.contains('nb-tienda') && h ? h.offsetHeight + (d ? d.offsetHeight : 0) : stuckHeader(); },
     barsHeight: function () { var h = 0; $$('.tw-fs.bottom, .tw-sticky.on').forEach(function (e) { var r = e.getBoundingClientRect(); if (r.height && getComputedStyle(e).display !== 'none') h = Math.max(h, innerHeight - r.top); }); return h; }
   };
