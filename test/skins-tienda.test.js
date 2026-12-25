@@ -65,3 +65,10 @@ test('shipLeft: usa lo que falta según Tiendanube', () => {
   assert.equal(S.shipLeft(m('condition', '')), null);
   assert.equal(S.shipLeft(null), null);
 });
+
+test('wide: marca el producto suelto que se cortaría, no la foto con modelo', () => {
+  const s = 64, foto = (x0, x1, y0, y1) => { const d = new Uint8ClampedArray(s * s * 4).fill(240); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d.fill(20, (y * s + x) * 4, (y * s + x) * 4 + 3); return d; };
+  assert.equal(S.wide(foto(2, 62, 20, 45), s), true, 'pack ancho');
+  assert.equal(S.wide(foto(14, 50, 20, 45), s), false, 'producto angosto');
+  assert.equal(S.wide(foto(2, 62, 10, 64), s), false, 'modelo hasta el borde de abajo');
+});
