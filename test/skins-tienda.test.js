@@ -57,3 +57,11 @@ test('las fotos del inicio existen en los dos tamaños', () => {
   assert.equal(l.length, 6);
   l.forEach((m) => [m[2], '800'].forEach((n) => assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', m[1] + '-' + n + '.webp')), m[1] + n)));
 });
+
+test('shipLeft: usa lo que falta según Tiendanube', () => {
+  const m = (cls, t) => new JSDOM('<div class="' + cls + '"><span class="js-ship-free-dif">' + t + '</span></div>').window.document.querySelector('div');
+  assert.equal(S.shipLeft(m('amount', '$23.653,93')), 23653.93);
+  assert.equal(S.shipLeft(m('success', '')), 0);
+  assert.equal(S.shipLeft(m('condition', '')), null);
+  assert.equal(S.shipLeft(null), null);
+});

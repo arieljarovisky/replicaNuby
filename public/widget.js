@@ -2378,6 +2378,13 @@
     if (!isFinite(raw)) raw = Number(LS().cart && LS().cart.subtotal);
     return isFinite(raw) ? raw / 100 : 0;
   }
+  // Con el diseño nuevo, lo que falta sale del cálculo de Tiendanube: descuenta las promos y coincide con el carrito
+  function shipSubtotal(goal) {
+    var sub = cartSubtotal();
+    if (sub <= 0 || !document.documentElement.classList.contains('nb-tienda')) return sub;
+    var left = window.NBSkins.shipLeft($('#modal-cart .js-ship-free-rest-message'));
+    return left == null ? sub : Math.max(1, Math.round((goal - left) * 100) / 100);
+  }
   function money0(n) { return '$ ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
 
   /* ================================================================== */
@@ -2398,7 +2405,7 @@
     function render() {
       var lists = $$('.js-ajax-cart-list');
       if (!lists.length) return;
-      var sub = cartSubtotal(), left = goal - sub;
+      var sub = shipSubtotal(goal), left = Math.round((goal - sub) * 100) / 100;
       var key = sub + '|' + lists.length + '|' + $$('.tw-up').length;
       if (key === last) return; last = key;
       $$('.tw-up').forEach(function (n) { n.remove(); });
@@ -2595,7 +2602,7 @@
     if (goal <= 0) return;
     function money(n) { return '$ ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
     // Subtotal del carrito (Tiendanube lo da en centavos y lo actualiza al agregar productos)
-    var subtotal = cartSubtotal;
+    var subtotal = function () { return shipSubtotal(goal); };
     var bar = el('div', { 'class': 'tw-fs tw-root ' + (cfg.position === 'top' ? 'top' : 'bottom'), role: 'status', 'aria-live': 'polite' });
     bar.style.background = cfg.bg; bar.style.color = cfg.color;
     var txt = el('div', { 'class': 'tw-fs-t' });
