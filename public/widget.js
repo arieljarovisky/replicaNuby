@@ -141,9 +141,9 @@
       applyDiscount: true, discountText: 'Oferta relámpago'
     },
 
-    // Diseño nuevo de toda la tienda (public/skins.js y skins-tienda.js). Arranca en "Solo yo". split: % de visitas que lo ven al publicarlo
+    // Diseño nuevo de toda la tienda (public/skins.js y skins-tienda.js). Publicado para todos el 25/12/2026. split: % de visitas que lo ven al publicarlo
     skinProduct: {
-      enabled: true, audience: 'test', split: 100,
+      enabled: true, audience: 'all', split: 100,
       couponText: '15% OFF en tu primera compra', coupon: 'BIENVENIDOALUPO', installments: '6 cuotas sin interés', exchange: '30 días',
       // Fotos en public/home, armadas desde los originales de la sesión. pos: qué parte se ve al recortarla
       favs: [
