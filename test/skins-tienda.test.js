@@ -87,3 +87,10 @@ test('la app avisa que terminó (nb-listo) aunque el diseño nuevo esté apagado
   const init = w.slice(w.indexOf('function init() {'), w.indexOf('window.TiendaWidgets ='));
   assert.ok(init.indexOf("classList.add('nb-listo')") > init.indexOf('skinFinish].forEach'));
 });
+
+test('guía de fajas: las tarjetas usan productos que tienen foto con cara', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/skins-tienda.js'), 'utf8');
+  const ids = src.match(/var GUIA = \{([^}]+)\}/)[1].match(/\d{6,}/g);
+  assert.equal(ids.length, 4);
+  ids.forEach((id) => assert.ok(S.face(id, ''), id));
+});

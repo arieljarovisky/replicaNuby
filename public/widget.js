@@ -2093,7 +2093,7 @@
     NB.start(document, 'nb-tienda', function (undo) { menu = NB.shell(SKIN_TOOLS, undo); });
     if (isHome()) NB.start(document, 'nb-home', function (undo) { NB.home(SKIN_TOOLS, undo); });
     else if (!ficha && $('.js-product-table')) NB.start(document, 'nb-cat', function (undo) { NB.category(SKIN_TOOLS, menu, undo); });
-    else if (!ficha) html.classList.add('nb-otra');
+    else if (!ficha) NB.start(document, 'nb-otra', function (undo) { NB.page(SKIN_TOOLS, undo); });
   }
   function skinFinish() {
     if (SKIN && !window.NBSkins.start(document, 'nb-ficha', function (undo) { window.NBSkins.product(SKIN_TOOLS, undo); })) skinOff();
