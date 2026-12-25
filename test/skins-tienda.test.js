@@ -81,3 +81,9 @@ test('face: cada producto de la lista tiene su foto en los dos tamaños', () => 
   assert.equal(S.face('1', ''), null);
   assert.equal(S.face('', ''), null);
 });
+
+test('la app avisa que terminó (nb-listo) aunque el diseño nuevo esté apagado', () => {
+  const w = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/widget.js'), 'utf8');
+  const init = w.slice(w.indexOf('function init() {'), w.indexOf('window.TiendaWidgets ='));
+  assert.ok(init.indexOf("classList.add('nb-listo')") > init.indexOf('skinFinish].forEach'));
+});

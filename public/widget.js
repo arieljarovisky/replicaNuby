@@ -2981,6 +2981,8 @@
     [skinStart, reviewLink, countdown, deliveryBar, convBoost, freeShip, quickshop, whatsapp, stickyCart, galleryFit, liveViewers, bundle, lowStock, restock, wishlist, sizeChart, view360, tabs, badges, beforeAfter, mediaCarousel, reviewsWidget, reels, trackAddToCart, popup, recentSales, cartUpsell, homeCats, flash, welcomeHint, skinFinish].forEach(function (fn) {
       try { fn(); } catch (e) { if (window.console) console.warn('[nubeboost]', fn.name, e); }
     });
+    // El CSS personalizado de la tienda esconde la página hasta esta clase, así no se llega a ver el diseño del tema (con tope de 4 s)
+    document.documentElement.classList.add('nb-listo');
     relayoutBottom();
   }
 
