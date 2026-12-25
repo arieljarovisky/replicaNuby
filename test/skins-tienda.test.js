@@ -98,3 +98,11 @@ test('guía de fajas: las tarjetas usan productos que tienen foto con cara', () 
   assert.equal(ids.length, 4);
   ids.forEach((id) => assert.ok(S.face(id, ''), id));
 });
+
+test('help: guía a la vista, y Ayuda con preguntas frecuentes primero y contacto', () => {
+  const h = S.help(S.menu(nav())), ay = h[h.length - 1];
+  assert.equal(ay.t, 'Ayuda');
+  assert.match(ay.subs[0].url, /preguntas-frecuentes/);
+  assert.ok(ay.subs.some((x) => /contacto/.test(x.url)));
+  assert.equal(new Set(ay.subs.map((x) => x.url)).size, ay.subs.length);
+});

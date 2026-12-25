@@ -148,7 +148,7 @@
       // Fotos en public/home, armadas desde los originales de la sesión. pos: qué parte se ve al recortarla
       favs: [
         { t: 'Comprar fajas', url: '/damas/fajas/', img: '/static/home/fajas-1600.webp', pos: '50% 10%' },
-        { t: 'Bombachas', url: '/damas/bombachas/', img: '/static/home/bombachas-1500.webp', pos: '50% 20%' },
+        { t: 'Bombachas', url: '/damas/bombachas/', t2: 'Corpiños', url2: '/damas/corpinos/', img: '/static/home/bombachas-1500.webp', pos: '50% 20%' },
         { t: 'Hombre', url: '/hombre/', img: '/static/home/hombre-1100.webp', pos: '75% 40%' }],
       cats: [
         { t: 'Corpiños', url: '/damas/corpinos/', img: '/static/home/corpinos-1600.webp', pos: '' },
