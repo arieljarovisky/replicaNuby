@@ -4,6 +4,25 @@ const tnDefault = require('./tiendanube');
 
 const byPos = (a, b) => (a.position || 0) - (b.position || 0) || a.id - b.id;
 
+// Deja las fotos en el orden dado. Mover una puede dejar dos con la misma posición: si pasa, se numeran todas
+async function orderPhotos(store, productId, order, { tn = tnDefault } = {}) {
+  const base = `/products/${productId}/images`;
+  const now = async () => ((await tn.get(store, base)) || []).sort(byPos).map((i) => i.id);
+  const same = (l) => l.length === order.length && l.every((id, k) => id === order[k]);
+  const cur = await now();
+  if (cur.length !== order.length || !order.every((id) => cur.includes(id))) throw new Error('El orden no coincide con las fotos del producto');
+  for (let n = 0; n < order.length; n++) {
+    const l = await now();
+    const at = order.findIndex((id, i) => l[i] !== id);
+    if (at < 0) return true;
+    await tn.api(store, 'PUT', `${base}/${order[at]}`, { position: at + 1 });
+  }
+  for (let r = 0; r < 2 && !same(await now()); r++) {
+    for (let k = 0; k < order.length; k++) await tn.api(store, 'PUT', `${base}/${order[k]}`, { position: k + 1 });
+  }
+  return same(await now());
+}
+
 async function replacePhotos(store, productId, swaps, { dryRun = false, tn = tnDefault } = {}) {
   const base = `/products/${productId}`;
   const product = await tn.get(store, base);
@@ -40,13 +59,7 @@ async function replacePhotos(store, productId, swaps, { dryRun = false, tn = tnD
     await tn.api(store, 'DELETE', `${base}/images/${p.old.id}`);
     order[order.indexOf(p.old.id)] = img.id;
   }
-  // El orden se corrige al final, solo donde haga falta
-  for (let n = 0; n < order.length; n++) {
-    const now = ((await tn.get(store, `${base}/images`)) || []).sort(byPos).map((i) => i.id);
-    const at = order.findIndex((id, i) => now[i] !== id);
-    if (at < 0) break;
-    await tn.api(store, 'PUT', `${base}/images/${order[at]}`, { position: at + 1 });
-  }
+  await orderPhotos(store, productId, order, { tn });
   const after = await tn.get(store, base);
   const imgs = (after.images || []).slice().sort(byPos);
   report.after = imgs.map((i) => ({ id: i.id, src: i.src }));
@@ -56,4 +69,4 @@ async function replacePhotos(store, productId, swaps, { dryRun = false, tn = tnD
   return report;
 }
 
-module.exports = { replacePhotos };
+module.exports = { replacePhotos, orderPhotos };

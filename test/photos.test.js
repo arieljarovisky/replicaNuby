@@ -41,3 +41,11 @@ test('si falla una variante queda todo como estaba', async () => {
   assert.deepStrictEqual(tn.p.images.map((i) => i.id), [1, 2, 3]);
   assert.deepStrictEqual(tn.p.variants.map((v) => v.image_id), [1, 2, 2, null]);
 });
+test('ordena aunque Tiendanube deje posiciones repetidas', async () => {
+  const { orderPhotos } = require('../src/photos');
+  const im = [{ id: 1, position: 1 }, { id: 2, position: 2 }, { id: 3, position: 3 }];
+  // Mover una foto no corre a las demás
+  const tn = { get: async () => im.map((i) => ({ ...i })), api: async (s, m, u, b) => { im.find((i) => i.id === Number(u.split('/').pop())).position = b.position; } };
+  assert.strictEqual(await orderPhotos({}, 1, [1, 3, 2], { tn }), true);
+  await assert.rejects(orderPhotos({}, 1, [1, 3], { tn }));
+});
