@@ -1,0 +1,48 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+const S = require('../public/skins-tienda.js');
+const V = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'variantes-47183.json'), 'utf8'));
+const nav = () => new JSDOM(fs.readFileSync(path.join(__dirname, 'fixtures', 'menu.html'), 'utf8')).window.document.querySelector('ul');
+
+test('sizesInStock: solo talles con stock, ordenados y sin repetir', () => {
+  assert.deepEqual(S.sizesInStock(V), ['P', 'M', 'G', 'GG']);
+  assert.deepEqual(S.sizesInStock([{ option0: 'Negro', option1: 'GG', stock: 2 }, { option0: 'Negro', option1: 'G', stock: 0 }, { option0: 'Natural', option1: 'P', stock: null }]), ['P', 'GG']);
+  assert.deepEqual(S.sizesInStock([{ option0: 'P', stock: 3, available: false }]), []);
+});
+test('sizesInStock: sin talles o sin variantes no inventa', () => {
+  assert.deepEqual(S.sizesInStock([]), []);
+  assert.deepEqual(S.sizesInStock([{ option0: 'Negro', stock: 1 }, { option0: 'Blanco', stock: 1 }]), []);
+  assert.deepEqual(S.sizesInStock([{ option0: null, stock: 1 }]), []);
+});
+test('menu: sale del menú del tema', () => {
+  const m = S.menu(nav());
+  assert.deepEqual(m.main.map((x) => x.t), ['Mujer', 'Hombre', 'Fajas', 'Pijamas', 'Medias', 'Ofertas']);
+  assert.equal(m.main[0].subs.length, 8);
+  assert.equal(m.main[0].subs[0].t, 'Fajas');
+  assert.deepEqual(m.main[2].subs.map((x) => x.t), ['Fajas', 'Con pierna', 'Postparto', 'Bodies', 'Bombachas reductoras']);
+  assert.deepEqual(m.more.map((x) => x.t), ['Ropa Deportiva']);
+  assert.deepEqual(m.extra.map((x) => x.t), ['Mayorista', 'Preguntas frecuentes', 'Guía de fajas', 'Locales']);
+});
+test('menu: si no reconoce el menú, falla para volver al diseño del tema', () => {
+  assert.throws(() => S.menu(new JSDOM('<ul><li><a href="/">Inicio</a></li></ul>').window.document.querySelector('ul')));
+});
+test('chips: hermanas de la categoría abierta, con la actual marcada', () => {
+  const c = S.chips(S.menu(nav()), '/damas/fajas/');
+  assert.deepEqual(c.slice(0, 5).map((x) => x.t), ['Todo', 'Fajas', 'Con pierna', 'Postparto', 'Bodies']);
+  assert.deepEqual(c.filter((x) => x.on).map((x) => x.t), ['Fajas']);
+  assert.ok(S.chips(S.menu(nav()), '/pijamas/').some((x) => x.t === 'Pijamas' && x.on));
+});
+test('filterSize: oculta lo que no tiene ese talle, también en tarjetas nuevas', () => {
+  const doc = new JSDOM('<div id="g"></div>').window.document, g = doc.getElementById('g');
+  const add = (sizes) => { const d = doc.createElement('div'); d.setAttribute('data-variants', JSON.stringify(sizes.map((s) => ({ option0: s, stock: 1 })))); g.appendChild(d); return d; };
+  const a = add(['P', 'M']), b = add(['G']);
+  assert.equal(S.filterSize([a, b], 'M'), 1);
+  assert.ok(b.classList.contains('nb-no'));
+  const c = add(['P']);
+  assert.equal(S.filterSize([a, b, c], 'M'), 1);
+  assert.ok(c.classList.contains('nb-no'));
+  assert.equal(S.filterSize([a, b, c], ''), 3);
+});

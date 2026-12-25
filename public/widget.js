@@ -141,8 +141,20 @@
       applyDiscount: true, discountText: 'Oferta relámpago'
     },
 
-    // Diseño nuevo de la ficha (public/skins.js). Arranca en "Solo yo". split: % de visitas que lo ven al publicarlo
-    skinProduct: { enabled: true, audience: 'test', split: 100 },
+    // Diseño nuevo de toda la tienda (public/skins.js y skins-tienda.js). Arranca en "Solo yo". split: % de visitas que lo ven al publicarlo
+    skinProduct: {
+      enabled: true, audience: 'test', split: 100,
+      couponText: '15% OFF en tu primera compra', coupon: 'BIENVENIDOALUPO', installments: '6 cuotas sin interés', exchange: '30 días',
+      // pos: qué parte de la foto se ve al recortarla
+      favs: [
+        { t: 'Comprar fajas', url: '/damas/fajas/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/2d6ae2fc-diseosinttulo2/source.webp', pos: '' },
+        { t: 'Bombachas', url: '/damas/bombachas/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/c1131b81-diseosinttulo46/source.png', pos: '' },
+        { t: 'Hombre', url: '/hombre/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/4661beb1-diseosinttulo3/source.webp', pos: '' }],
+      cats: [
+        { t: 'Corpiños', url: '/damas/corpinos/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/e9bbed87-diseosinttulo1/source.png', pos: '' },
+        { t: 'Fajas con pierna', url: '/damas/fajas-con-pierna-y-bermudas/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/c4a5df91-diseosinttulo49/source.png', pos: '' },
+        { t: 'Bodies modeladores', url: '/damas/bodies-modeladores/', img: 'https://acdn-us.mitiendanube.com/stores/004/204/456/media/624e83ce-diseosinttulo48/source.png', pos: '' }]
+    },
 
     deliveryBar: {
       enabled: false, mode: 'auto', cutoffHour: 13, saturday: false, holidays: [],
@@ -238,7 +250,7 @@
   function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
 
   /* ---------- métricas ---------- */
-  var TRACKED = { pageview: 1, popup_view: 1, popup_close: 1, sticky_add: 1, whatsapp_click: 1, size_chart_open: 1, restock_view: 1, add_to_cart: 1, wishlist_add: 1, reel_click: 1, view360_open: 1, launcher_click: 1, scratch_reveal: 1 , size_missing: 1, upsell_click: 1, home_cat: 1, flash_click: 1, skin_view: 1};
+  var TRACKED = { pageview: 1, popup_view: 1, popup_close: 1, sticky_add: 1, whatsapp_click: 1, size_chart_open: 1, restock_view: 1, add_to_cart: 1, wishlist_add: 1, reel_click: 1, view360_open: 1, launcher_click: 1, scratch_reveal: 1 , size_missing: 1, upsell_click: 1, home_cat: 1, flash_click: 1, skin_view: 1, size_filter: 1};
   var queue = [];
   function visitorId() {
     var v = null;
@@ -2052,7 +2064,7 @@
   var SKIN = false;
   var SKIN_TOOLS = {
     C: C, $: $, $$: $$, el: el, emit: function (n, d) { emit(n, d); }, form: function () { return mainForm(); }, button: function () { return mainAddToCart(); }, productId: function () { return productId(); },
-    headerBottom: function () { return stuckHeader(); },
+    headerBottom: function () { var h = $('.js-head-main'), d = $('.tw-db'); return document.documentElement.classList.contains('nb-tienda') && h ? h.offsetHeight + (d ? d.offsetHeight : 0) : stuckHeader(); },
     barsHeight: function () { var h = 0; $$('.tw-fs.bottom, .tw-sticky.on').forEach(function (e) { var r = e.getBoundingClientRect(); if (r.height && getComputedStyle(e).display !== 'none') h = Math.max(h, innerHeight - r.top); }); return h; }
   };
   function stuckHeader() {
@@ -2061,14 +2073,27 @@
     return b;
   }
   function skinOff() { SKIN = false; document.documentElement.classList.remove('nb-ficha'); try { window.NBSkins.drop(); } catch (e) {} }
+  // Un solo interruptor para toda la tienda: la misma persona ve todo nuevo o todo actual, en todas las páginas
   function skinStart() {
-    var cfg = C.skinProduct, NB = window.NBSkins;
-    if (!NB || !cfg || !cfg.enabled || !isProductPage() || !$('.product-columns')) return;
+    var cfg = C.skinProduct, NB = window.NBSkins, html = document.documentElement;
+    if (!NB || !NB.shell || !cfg || !cfg.enabled || /\/checkout\//.test(location.pathname)) return;
+    var ficha = isProductPage() && !!$('.product-columns');
     var test = cfg.audience === 'test' || PREVIEW;
     var arm = test ? 'new' : NB.arm(visitorId(), 'product', cfg.split);
-    if (!test && Number(cfg.split) < 100) track('skin_view', { skin: 'product', arm: arm, product: productId() });
+    if (!test && Number(cfg.split) < 100) {
+      // Una vez por visita alcanza para saber qué versión ve cada persona; en la ficha se anota cada producto
+      var seen = false; try { seen = sessionStorage.getItem('tw_skin') === arm; sessionStorage.setItem('tw_skin', arm); } catch (e) {}
+      if (!seen) track('skin_view', { skin: 'store', arm: arm });
+      if (ficha) track('skin_view', { skin: 'product', arm: arm, product: productId() });
+    }
     if (arm !== 'new') return;
-    NB.styles(document); document.documentElement.classList.add('nb-ficha'); SKIN = true;
+    NB.stylesTienda(document);
+    if (ficha) { html.classList.add('nb-ficha'); SKIN = true; }
+    var menu = null;
+    NB.start(document, 'nb-tienda', function (undo) { menu = NB.shell(SKIN_TOOLS, undo); });
+    if (isHome()) NB.start(document, 'nb-home', function (undo) { NB.home(SKIN_TOOLS, undo); });
+    else if (!ficha && $('.js-product-table')) NB.start(document, 'nb-cat', function (undo) { NB.category(SKIN_TOOLS, menu, undo); });
+    else if (!ficha) html.classList.add('nb-otra');
   }
   function skinFinish() {
     if (SKIN && !window.NBSkins.start(document, 'nb-ficha', function (undo) { window.NBSkins.product(SKIN_TOOLS, undo); })) skinOff();
@@ -2936,7 +2961,8 @@
   /* ================================================================== */
   function testerBadge() {
     if (!TESTER || PREVIEW) return;
-    var b = root(el('div', { style: 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;background:#1c1b19;color:#d7ff5a;font:600 12px system-ui,sans-serif;padding:6px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center' }));
+    var b = root(el('div', { style: 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;background:#1c1b19;color:#d7ff5a;font:600 12px system-ui,sans-serif;padding:6px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;white-space:nowrap' }));
+    if (innerWidth < 768) { b.style.top = '2px'; b.style.padding = '5px 12px'; b.style.fontSize = '11px'; } // que no tape el logo
     b.innerHTML = '🧪 Modo prueba NubeBoost <a href="?nb_test=reset" style="color:#fff">Reiniciar</a><a href="?nb_test=0" style="color:#fff">Salir</a>';
   }
 

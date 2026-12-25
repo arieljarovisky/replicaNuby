@@ -212,8 +212,8 @@ app.get('/oauth/callback', asyncH(async (req, res) => {
 /* ------------------------------------------------------------------ */
 /* API pública (la usa el script en la tienda)                         */
 /* ------------------------------------------------------------------ */
-// skins.js (diseño nuevo de la ficha) va antes: widget.js lo usa al arrancar
-const widgetSource = () => ['skins.js', 'widget.js'].map((f) => fs.readFileSync(path.join(PUBLIC_DIR, f), 'utf8')).join('\n');
+// skins.js y skins-tienda.js (diseño nuevo de la tienda) van antes: widget.js los usa al arrancar
+const widgetSource = () => ['skins.js', 'skins-tienda.js', 'widget.js'].map((f) => fs.readFileSync(path.join(PUBLIC_DIR, f), 'utf8')).join('\n');
 let widgetCache = { src: widgetSource(), t: Date.now() };
 
 app.get('/w/:storeId.js', asyncH(async (req, res) => {
@@ -250,7 +250,7 @@ app.get('/w/:storeId.js', asyncH(async (req, res) => {
 
 app.use('/api', cors);
 
-const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal', 'size_missing', 'upsell_click', 'home_cat', 'flash_click', 'skin_view']);
+const EVENT_TYPES = new Set(['pageview', 'popup_view', 'popup_close', 'sticky_add', 'whatsapp_click', 'size_chart_open', 'restock_view', 'countdown_click', 'add_to_cart', 'wishlist_add', 'reel_click', 'view360_open', 'launcher_click', 'scratch_reveal', 'size_missing', 'upsell_click', 'home_cat', 'flash_click', 'skin_view', 'size_filter']);
 
 app.post('/api/e', rateLimit(240), asyncH(async (req, res) => {
   let body = req.body;

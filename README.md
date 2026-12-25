@@ -45,13 +45,13 @@ npm install
 DATABASE_URL=postgres://... ADMIN_PASSWORD=algo npm run dev
 ```
 
-## Diseño nuevo de la ficha
+## Diseño nuevo de la tienda
 
-`public/skins.js` se antepone a `public/widget.js` en `/w/:storeId.js`. Se controla en Widgets → Diseño nuevo:
+`public/skins.js` (ficha) y `public/skins-tienda.js` (menú, inicio, categorías y pie) se anteponen a `public/widget.js` en `/w/:storeId.js`. Un solo interruptor, en Widgets → Diseño nuevo:
 
-- **Apagado**: la ficha queda como la arma el tema.
+- **Apagado**: la tienda queda como la arma el tema.
 - **Solo yo** (valor inicial): se ve abriendo la tienda con `?nb_test=1`.
-- **Mitad y mitad**: compara la nueva con la actual; el resultado sale en Inicio ("Ficha nueva contra actual").
+- **Mitad y mitad**: cada persona ve siempre la misma versión en todas las páginas; el resultado sale en Inicio ("Diseño nuevo contra actual").
 - **Todos**.
 
-Todo el CSS cuelga de `html.nb-ficha`. Si algo falla al armarla, se quita la clase y vuelve la ficha del tema. Las pruebas están en `test/skins.test.js` y `test/skins.stats.test.js` (esta última necesita `DATABASE_URL`).
+El CSS cuelga de clases en `<html>`: `nb-tienda` (menú, pie y tarjetas), `nb-home`, `nb-cat` y `nb-ficha`. Si falla algo al armar una parte, se quita su clase y esa parte vuelve a la del tema. El menú y las subcategorías salen del menú de Tiendanube. Pruebas: `test/skins.test.js`, `test/skins-tienda.test.js` y `test/skins.stats.test.js` (esta última necesita `DATABASE_URL`).
