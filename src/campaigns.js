@@ -73,7 +73,7 @@ async function buildAudience(store, a) {
     (await query('SELECT email, name, phone FROM leads WHERE store_id=$1', [store.id])).rows.forEach((r) => add('leads', r));
   }
   if (a.carts && a.carts.on) {
-    (await query(`SELECT email, name, phone FROM abandoned_carts WHERE store_id=$1 AND status <> 'recovered' AND coalesce(error,'') <> 'ya compró'`, [store.id])).rows.forEach((r) => add('carts', r));
+    (await query(`SELECT email, name, phone FROM abandoned_carts WHERE store_id=$1 AND status NOT IN ('recovered','discarded') AND coalesce(error,'') <> 'ya compró'`, [store.id])).rows.forEach((r) => add('carts', r));
   }
   // Unifica teléfonos repetidos entre contactos con y sin email
   const withPhone = new Map();

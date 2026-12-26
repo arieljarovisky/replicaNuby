@@ -264,7 +264,7 @@ async function previewFor(store, cartId, cfgOverride) {
   const cfg = Object.assign({}, cfgOf(store).abandoned || {}, cfgOverride || {});
   let cart = null;
   if (cartId) cart = (await query('SELECT * FROM abandoned_carts WHERE store_id=$1 AND id=$2', [store.id, cartId])).rows[0];
-  if (!cart) cart = (await query(`SELECT * FROM abandoned_carts WHERE store_id=$1 AND status<>'recovered' ORDER BY tn_created_at DESC NULLS LAST LIMIT 1`, [store.id])).rows[0];
+  if (!cart) cart = (await query(`SELECT * FROM abandoned_carts WHERE store_id=$1 AND status NOT IN ('recovered','discarded') ORDER BY tn_created_at DESC NULLS LAST LIMIT 1`, [store.id])).rows[0];
   if (!cart) cart = { id: 0, name: 'Laura Gómez', email: 'cliente@ejemplo.com', phone: '1155555555', total: 61075.8, url: tn.storeUrl(store), products: [{ name: 'Producto de ejemplo', quantity: 2, price: 30537.9, image: '' }] };
   return previewReminder(store, cart, cfg);
 }
@@ -320,6 +320,7 @@ async function remindNow(store, cartId, only) {
   const cart = rows[0];
   if (!cart) throw Object.assign(new Error('Carrito no encontrado'), { status: 404 });
   if (cart.status === 'recovered') throw new Error('Este carrito ya se recuperó: el cliente compró.');
+  if (cart.status === 'discarded') throw new Error('Este carrito está descartado. Restauralo para mandarle un mensaje.');
   if (await alreadyBought(store, cart)) {
     await query(`UPDATE abandoned_carts SET status='skipped', error='ya compró' WHERE store_id=$1 AND id=$2`, [store.id, cart.id]);
     throw new Error('Este cliente ya compró después de dejar el carrito.');
@@ -330,6 +331,16 @@ async function remindNow(store, cartId, only) {
   const r = await sendReminder(store, cart, cfg, ch);
   if (!r.ok) throw new Error(r.error || 'No se pudo enviar');
   return r;
+}
+
+// Descartar: no se le escribe más y sale de la lista. Se guarda el estado anterior para poder restaurarlo
+async function discardCarts(store, ids, undo) {
+  const { rowCount } = undo
+    ? await query(`UPDATE abandoned_carts SET status=coalesce(prev_status,'skipped'), prev_status=NULL
+                   WHERE store_id=$1 AND id=ANY($2::bigint[]) AND status='discarded'`, [store.id, ids])
+    : await query(`UPDATE abandoned_carts SET prev_status=status, status='discarded'
+                   WHERE store_id=$1 AND id=ANY($2::bigint[]) AND status NOT IN ('recovered','discarded')`, [store.id, ids]);
+  return rowCount;
 }
 
 // Envío masivo: uno por uno, para no saturar WhatsApp ni el correo
@@ -696,4 +707,4 @@ function start() {
   setInterval(tick, minutes * 60000);
 }
 
-module.exports = { inSendWindow, ordersAfterCart, isPaid, start, tick, checkRecoveries, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };
+module.exports = { inSendWindow, ordersAfterCart, isPaid, start, tick, checkRecoveries, syncAbandoned, syncPendingOrders, remindPendingNow, previewPending, remindNow, discardCarts, remindMany, previewFor, handleOrderCreated, processRestockForProduct, restockSweep };

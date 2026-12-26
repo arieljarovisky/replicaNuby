@@ -1425,6 +1425,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
   // Estado de cada carrito en palabras simples
   function cartState(r) {
     var why = r.error || '';
+    if (r.status === 'discarded') return { k: 'discarded', tag: '', label: 'Descartado', line: 'No se le manda nada' };
     if (r.status === 'recovered') return { k: 'recovered', tag: 'ok', label: 'Recuperado', line: 'Compró después del recordatorio' + (r.recovered_total ? ': ' + money(r.recovered_total) : '') };
     if (r.status === 'skipped' && /ya compró/.test(why)) return { k: 'bought', tag: '', label: 'Ya compró', line: 'Compró por su cuenta' };
     if (r.status === 'skipped' && /comprobante/.test(why)) return { k: 'bought', tag: '', label: 'Mandó comprobante', line: 'Lo mandó por WhatsApp' };
@@ -1557,7 +1558,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       allRows = rows;
       var g = {}, dd = cartDedupeOn();
       ['todo', 'recovered', 'failed'].forEach(function (k) { var l = rows.filter(function (r) { return cartState(r).k === k; }); g[k] = dd ? dedupeCarts(l) : l; });
-      g.sent = rows.filter(function (r) { return r.sent_at; }); if (dd) g.sent = dedupeCarts(g.sent);
+      g.sent = rows.filter(function (r) { return r.sent_at && r.status !== 'discarded'; }); if (dd) g.sent = dedupeCarts(g.sent);
       var sum = function (l, key) { return l.reduce(function (a, r) { return a + (Number(r[key || 'total']) || 0); }, 0); };
       var contacted = g.sent.length;
       kp.innerHTML =
@@ -1621,14 +1622,15 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       var bar = h('div', { 'class': 'card cart-bar' });
       var t = h('div', { 'class': 'card tbl cart-tbl' });
       pane.appendChild(bar); pane.appendChild(t);
-      var inView = function (r, v) { return v === 'all' ? true : v === 'sent' ? !!r.sent_at : cartState(r).k === v; };
+      var inView = function (r, v) { var gone = r.status === 'discarded'; return v === 'all' ? !gone : v === 'sent' ? !!r.sent_at && !gone : cartState(r).k === v; };
       var counts = {};
-      ['todo', 'sent', 'recovered', 'failed', 'all'].forEach(function (v) { var l = allRows.filter(function (r) { return inView(r, v); }); counts[v] = (F.dedupe ? dedupeCarts(l) : l).length; });
-      var CHIPS = [['todo', 'Sin contactar'], ['sent', 'Contactados'], ['recovered', 'Recuperados'], ['failed', 'Con error'], ['all', 'Todos']];
+      ['todo', 'sent', 'recovered', 'failed', 'all', 'discarded'].forEach(function (v) { var l = allRows.filter(function (r) { return inView(r, v); }); counts[v] = (F.dedupe ? dedupeCarts(l) : l).length; });
+      var CHIPS = [['todo', 'Sin contactar'], ['sent', 'Contactados'], ['recovered', 'Recuperados'], ['failed', 'Con error'], ['all', 'Todos'], ['discarded', 'Descartados']];
+      if (F.view === 'discarded' && !counts.discarded) F.view = 'todo';
       var opt = function (pairs, cur) { return pairs.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join(''); };
       var nMore = (F.days ? 1 : 0) + (F.min !== '' ? 1 : 0) + (F.max !== '' ? 1 : 0) + (F.contact ? 1 : 0) + (F.dedupe ? 0 : 1);
       bar.innerHTML =
-        '<div class="cb-top"><div class="chips">' + CHIPS.filter(function (c) { return c[0] !== 'failed' || counts.failed; }).map(function (c) {
+        '<div class="cb-top"><div class="chips">' + CHIPS.filter(function (c) { return (c[0] !== 'failed' && c[0] !== 'discarded') || counts[c[0]]; }).map(function (c) {
           return '<button type="button" class="chip' + (F.view === c[0] ? ' on' : '') + '" data-view="' + c[0] + '">' + c[1] + ' <i>' + counts[c[0]] + '</i></button>';
         }).join('') + '</div>' +
         '<button type="button" class="btn ghost small cb-sync" title="Busca en Tiendanube carritos nuevos y compras hechas">↻ Actualizar</button></div>' +
@@ -1716,7 +1718,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
         }
         t.innerHTML = '<div class="bulk-bar">' +
           (pickable.length ? '<label class="pick-lbl"><input type="checkbox" class="pick-all"> <span class="bulk-count">Elegir todos (' + pickable.length + ')</span></label>' : '<span class="muted">' + sumTxt + '</span>') +
-          '<span class="bulk-acts"><span class="muted" style="margin-right:4px">Mandar recordatorio por:</span><button type="button" class="btn small" data-bulk="whatsapp">💬 WhatsApp</button> <button type="button" class="btn small" data-bulk="email">✉️ Email</button> <button type="button" class="btn small ghost" data-bulk="both">Los dos</button> <button type="button" class="btn small ghost" data-bulk="clear">Cancelar</button></span>' +
+          '<span class="bulk-acts"><span class="muted" style="margin-right:4px">Mandar recordatorio por:</span><button type="button" class="btn small" data-bulk="whatsapp">💬 WhatsApp</button> <button type="button" class="btn small" data-bulk="email">✉️ Email</button> <button type="button" class="btn small ghost" data-bulk="both">Los dos</button> <button type="button" class="btn small ghost" data-bulk="discard">Descartar</button> <button type="button" class="btn small ghost" data-bulk="clear">Cancelar</button></span>' +
           (pickable.length ? '<span class="muted bulk-sum">' + sumTxt + '</span>' : '') + '</div>' +
           '<table><thead><tr><th style="width:34px"></th><th>Cliente</th><th>Qué dejó</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead><tbody>' + rows.map(function (r) {
             var s = cartState(r), prods = r.products || [];
@@ -1726,6 +1728,8 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
             var line = s.line + (r.coupon_code ? (s.line ? ' · ' : '') + 'cupón ' + r.coupon_code + (r.coupon_pct ? ' (' + Number(r.coupon_pct) + '%)' : '') : '');
             var act = canSend(r) ? '<button type="button" class="btn small' + (s.k === 'todo' ? '' : ' ghost') + '" data-open="' + esc(r.id) + '">' + (s.k === 'todo' ? 'Enviar recordatorio' : 'Enviar de nuevo') + '</button>'
               : '<button type="button" class="btn ghost small" data-open="' + esc(r.id) + '">Ver mensaje</button>';
+            if (s.k === 'discarded') act = '<button type="button" class="btn ghost small" data-undo="' + esc(r.id) + '">Restaurar</button>';
+            else if (canSend(r)) act += ' <button type="button" class="btn ghost small" data-discard="' + esc(r.id) + '">Descartar</button>';
             return '<tr data-id="' + esc(r.id) + '"><td>' + (canSend(r) ? '<input type="checkbox" class="pick" data-id="' + esc(r.id) + '" aria-label="Elegir">' : '') + '</td>' +
               '<td><b>' + esc(r.name || 'Sin nombre') + '</b>' + (more ? ' <span class="tag" title="Dejó otros carritos más baratos que no se muestran">+' + more + ' carrito' + (more > 1 ? 's' : '') + '</span>' : '') + '<div class="c-sub">' + (contact || 'Sin datos de contacto') + '</div></td>' +
               '<td>' + (prodTxt || '<span class="muted">—</span>') + '<div class="c-sub">' + ago(r.tn_created_at) + '</div></td>' +
@@ -1749,6 +1753,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
           b.onclick = function () {
             var ch = b.getAttribute('data-bulk'), ids = Object.keys(sel);
             if (ch === 'clear') { Object.keys(sel).forEach(function (k) { delete sel[k]; }); refresh(); return; }
+            if (ch === 'discard') return discard(ids);
             var noun = ch === 'email' ? 'email' : ch === 'whatsapp' ? 'WhatsApp' : 'email y WhatsApp';
             var already = ids.filter(function (id) { return byId[id].sent_at; }).length;
             if (!confirm('¿Mandar el recordatorio por ' + noun + ' a ' + ids.length + ' cliente' + (ids.length > 1 ? 's' : '') + ' ahora?' + (already ? '\n\n' + already + ' ya recibieron uno antes y les va a llegar de nuevo.' : '') + (cfg.autoCoupon ? '\n\nA cada uno se le crea su cupón según el monto del carrito.' : ''))) return;
@@ -1757,6 +1762,15 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
               .then(function () { Object.keys(sel).forEach(function (k) { delete sel[k]; }); watchBulk(); }, function (e) { toast(e.message); views.carts(); });
           };
         });
+        var discard = function (ids, undo) {
+          var many = ids.length > 1;
+          if (!undo && !confirm(many ? '¿Descartar ' + ids.length + ' carritos? No se les manda ningún mensaje más. Los podés restaurar desde "Descartados".' : '¿Descartar el carrito de ' + (byId[ids[0]].name || 'este cliente') + '? No se le manda ningún mensaje más. Lo podés restaurar desde "Descartados".')) return;
+          [].forEach.call(t.querySelectorAll('button,input'), function (x) { x.disabled = true; });
+          api('/stores/' + state.store.id + '/carts/discard', { method: 'POST', body: { ids: ids, undo: !!undo } })
+            .then(function () { toast((many ? 'Carritos ' : 'Carrito ') + (undo ? 'restaurado' : 'descartado') + (many ? 's' : '')); views.carts(); }, function (e) { toast(e.message); views.carts(); });
+        };
+        t.querySelectorAll('[data-discard]').forEach(function (b) { b.onclick = function () { discard([b.getAttribute('data-discard')]); }; });
+        t.querySelectorAll('[data-undo]').forEach(function (b) { b.onclick = function () { discard([b.getAttribute('data-undo')], true); }; });
         t.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { showPreview(b.getAttribute('data-open'), byId[b.getAttribute('data-open')]); }; });
         refresh();
       }

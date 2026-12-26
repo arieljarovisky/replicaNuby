@@ -110,3 +110,20 @@ test('fuera de horario queda pendiente, no se pierde', async () => {
   store.config = cfg();
   await jobs.syncPendingOrders(store); await jobs.syncAbandoned(store); assert.equal(sent.length, 2);
 });
+
+test('carrito descartado: no se le manda nada, ni solo ni a mano, y Tiendanube no lo reactiva', async () => {
+  carts = [cart(2 * H)];
+  store.config = cfg({ enabled: false }); await jobs.syncAbandoned(store);
+  assert.equal(await jobs.discardCarts(store, ['1']), 1);
+  store.config = cfg(); await jobs.syncAbandoned(store);
+  await assert.rejects(jobs.remindNow(store, '1', 'whatsapp'), /descartado/);
+  assert.deepEqual(sent, []); assert.equal((await why('abandoned_carts'))[0].status, 'discarded');
+});
+test('restaurar un carrito le devuelve el estado que tenía; uno recuperado no se descarta', async () => {
+  carts = [cart(2 * H), cart(3 * H, { id: 2, contact_email: 'ana@x.com', contact_phone: null })];
+  store.config = cfg({ enabled: false }); await jobs.syncAbandoned(store);
+  await query("UPDATE abandoned_carts SET status='recovered' WHERE store_id=998 AND id=2");
+  assert.equal(await jobs.discardCarts(store, ['1', '2']), 1);
+  assert.equal(await jobs.discardCarts(store, ['1', '2'], true), 1);
+  assert.deepEqual((await why('abandoned_carts')).map((c) => c.status), ['pending', 'recovered']);
+});

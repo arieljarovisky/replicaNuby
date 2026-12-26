@@ -989,6 +989,15 @@ admin.post('/stores/:id/carts/remind-bulk', asyncH(async (req, res) => {
   res.json({ results: await jobs.remindMany(s, ids, only) });
 }));
 
+// Descartar carritos (o restaurarlos con undo)
+admin.post('/stores/:id/carts/discard', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String).filter((x) => /^\d{1,18}$/.test(x)))].slice(0, 1000);
+  if (!ids.length) return res.status(400).json({ error: 'No elegiste carritos' });
+  res.json({ changed: await jobs.discardCarts(s, ids, b.undo === true) });
+}));
+
 admin.post('/stores/:id/carts/:cartId/remind', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   if (!/^\d{1,20}$/.test(req.params.cartId)) return res.status(400).json({ error: 'Carrito inválido' });
