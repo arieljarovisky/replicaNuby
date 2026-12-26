@@ -457,7 +457,7 @@
     var c = color ? slug(color) : '';
     if (color && (!c || (' ' + (FACE_COLORS[id] || '') + ' ').indexOf(' ' + c + ' ') < 0)) return null;
     var u = (api || '') + '/static/fotos/' + id + (c ? '-' + c : '');
-    return { src: u + '.webp?v=3', srcset: u + '-480.webp?v=3 480w, ' + u + '.webp?v=3 1000w' };
+    return { src: u + '.webp?v=4', srcset: u + '-480.webp?v=4 480w, ' + u + '.webp?v=4 1000w' };
   };
   // Guía de fajas: cada tarjeta muestra a la modelo con esa prenda (id de producto con foto en public/fotos)
   var GUIA = { 'bombacha reductora': '198573498', 'short o bermuda': '198569039', 'faja con pierna': '198569415', 'faja vedetina o colaless': '198574732' };
