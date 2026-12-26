@@ -149,7 +149,7 @@
       favs: [
         { t: 'Comprar fajas', url: '/damas/fajas/', img: '/static/home/fajas-1600.webp', pos: '50% 10%' },
         { t: 'Bombachas y corpiños', url: '/search/?q=bombacha+corpi%C3%B1o', img: '/static/home/bombachas-1500.webp', pos: '50% 20%' },
-        { t: 'Hombre', url: '/hombre/', img: '/static/home/hombre-1100.webp', pos: '75% 40%' }],
+        { t: 'Hombre', url: '/hombre/', img: '/static/home/hombre-boxer-1600.webp', pos: '50% 0' }],
       cats: [
         { t: 'Corpiños', url: '/damas/corpinos/', img: '/static/home/corpinos-1600.webp', pos: '' },
         { t: 'Fajas con pierna', url: '/damas/fajas-con-pierna-y-bermudas/', img: '/static/home/con-pierna-1600.webp', pos: '' },
