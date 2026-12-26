@@ -432,6 +432,7 @@
     var db = function () { var n = X.$('.tw-db'); document.documentElement.style.setProperty('--nb-db', (n ? n.offsetHeight : 0) + 'px'); };
     [0, 800, 3000].forEach(function (ms) { setTimeout(db, ms); }); addEventListener('resize', db);
     showroom(undo); footer(menu, undo);
+    if (/^\/preguntas-frecuentes(\/|$)/.test(location.pathname) && X.$('main')) NB.support(X.$('main'), undo);
     return menu;
   };
   // Foto cuadrada de producto suelto (packs, medias) que el formato vertical cortaría a los costados.
@@ -572,6 +573,15 @@
     // La lista y el globo del mapa se vuelven a dibujar al filtrar
     var o = new MutationObserver(fix); o.observe(main, { childList: true, subtree: true }); undo.push(function () { o.disconnect(); });
   }
+  // Preguntas frecuentes: horario de atención por mensaje (no es el del showroom)
+  NB.ATENCION = ['Asistente virtual: las 24 horas, todos los días', 'Equipo: lunes a viernes de 9 a 17 h'];
+  NB.support = function (root, undo) {
+    [].slice.call(root.querySelectorAll('p')).forEach(function (p) {
+      var old = p.textContent; if (!/^\s*lunes a viernes de 9 a 16 ?hs?\.?\s*$/i.test(old)) return;
+      p.textContent = NB.ATENCION[0]; p.appendChild(document.createElement('br')); p.appendChild(document.createTextNode(NB.ATENCION[1]));
+      undo.push(function () { p.textContent = old; });
+    });
+  };
   function footer(menu, undo) {
     var old = X.$('.lupo-footer'); if (!old) return; // sin el pie de la tienda no se sabe dónde va: queda como está
     var col = function (t, kids) { return X.el('div', {}, [X.el('h3', { text: t })].concat(kids)); };

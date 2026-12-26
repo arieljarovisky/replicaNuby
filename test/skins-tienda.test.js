@@ -148,3 +148,13 @@ test('turnos: botón en la tarjeta del showroom, una sola vez y no en los otros 
   assert.equal(d.querySelector('.nb-turno').href, 'https://turnos.lupo.ar/');
   assert.equal(d.querySelectorAll('.lloc-btn-primario').length, 2);
 });
+test('preguntas frecuentes: asistente las 24 horas y equipo de 9 a 17', () => {
+  const d = new JSDOM('<main><p>Otra cosa</p><p>Lunes a viernes de 9 a 16 h</p></main>').window.document;
+  const undo = []; global.document = d;
+  try { S.support(d.querySelector('main'), undo); } finally { delete global.document; }
+  const p = d.querySelectorAll('p');
+  assert.equal(p[0].textContent, 'Otra cosa');
+  assert.equal(p[1].innerHTML, S.ATENCION.join('<br>'));
+  undo.forEach((f) => f());
+  assert.equal(p[1].textContent, 'Lunes a viernes de 9 a 16 h');
+});
