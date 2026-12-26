@@ -450,9 +450,18 @@
   var FACES = ' 198441344 198441668 198441961 198442636 198442872 198443505 198443955 198566910 198567719 198568650 198569039 198569282 198569415 198569537 198570255 198570771 198570962 198572061 198572245 198572494 198572683 198573060 198573498 198573932 198574732 198576969 198578274 198579284 198580147 204276887 204277916 211516503 211518587 211521058 211522005 239449810 239450057 240653393 240653732 244728221 301067669 302061344 302063225 302064435 302078009 302205065 302759111 303580067 344560142 345655885 345690458 345833082 346964938 353258979 353625410 379429878 379791108 380303829 ';
   // Colores con foto propia: public/fotos/<id>-<color>.webp
   var FACE_COLORS = {'198566910': 'blanco negro', '240653732': 'gris marino', '198570962': 'azul verde gris negro', '198578274': 'verde bordo', '198441961': 'azul gris', '198442636': 'negro gris', '198442872': 'negro blanco', '198441344': 'natural negro', '198443505': 'nude negro', '198569537': 'nude negro', '198573932': 'negro beige', '204276887': 'blanco natural', '303580067': 'natural negro', '380303829': 'blanco negro', '301067669': 'blanco beige negro', '302078009': 'blanco natural negro', '198580147': 'negro marron', '198572061': 'negro gris', '379429878': 'blanco marino negro', '346964938': 'negro blanco'};
+  NB.slug = slug;
   function slug(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+  // Portadas elegidas en el panel (Fotos): { id: { src, sm, off, own: ['negro'] } }. Mandan sobre las de public/fotos.
+  // off: sin portada propia, queda la primera foto de Tiendanube. own: colores que usan la foto de su variante
+  NB.covers = {};
+  NB.ownCover = function (id) { var c = (NB.covers || {})[id]; return c && c.src ? c : null; };
   // color: opcional. Con color devuelve la foto de ese color, o null si no hay
   NB.face = function (id, api, color) {
+    var cv = id && (NB.covers || {})[id] || null;
+    if (cv && cv.off) return null;
+    if (cv && color && (cv.own || []).indexOf(slug(color)) > -1) return null;
+    if (cv && cv.src && !color) return { src: cv.src, srcset: cv.sm ? cv.sm + ' 480w, ' + cv.src + ' 1000w' : cv.src + ' 1000w' };
     if (!id || FACES.indexOf(' ' + id + ' ') < 0) return null;
     var c = color ? slug(color) : '';
     if (color && (!c || (' ' + (FACE_COLORS[id] || '') + ' ').indexOf(' ' + c + ' ') < 0)) return null;

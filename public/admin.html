@@ -242,6 +242,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       <a href="#/dashboard" data-v="dashboard"><span>📊</span>Inicio</a>
       <a href="#/widgets" data-v="widgets"><span>🧩</span>Widgets</a>
       <a href="#/style" data-v="style"><span>🎨</span>Estilo</a>
+      <a href="#/photos" data-v="photos"><span>📷</span>Fotos</a>
       <a href="#/reviews" data-v="reviews"><span>⭐</span>Reseñas</a>
       <a href="#/leads" data-v="leads"><span>✉️</span>Leads y cupones</a>
       <a href="#/restock" data-v="restock"><span>🔔</span>Avisos de stock</a>
@@ -265,6 +266,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
 <div class="toast" id="toast"></div>
 <script>window.TW_EXPORT_DEFAULTS = true;</script>
 <script src="/static/widget.js"></script>
+<script src="/static/admin-photos.js"></script>
 <script>
 (function () {
   'use strict';
@@ -2250,19 +2252,25 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     }).catch(function (e) { sb.innerHTML = '<span class="tag bad">' + esc(e.message) + '</span>'; });
   };
 
+  // Fotos de los productos (public/admin-photos.js)
+  views.photos = function (pid) {
+    if (!state.store) return noStore();
+    window.NBPhotos({ h: h, api: api, toast: toast, view: view, store: state.store, pid: pid || null });
+  };
+
   /* ---------- navegación ---------- */
   function route() {
     var hsh = location.hash.replace(/^#\//, '');
     var m = hsh.match(/^store\/(\d+)/);
     if (m) { selectStore(m[1]).then(function () { location.hash = '#/dashboard'; }); return; }
-    var wm = hsh.match(/^widget\/(\w+)/), cm = hsh.match(/^campaign\/(\d+)/);
-    var v = wm ? 'widgets' : cm ? 'campaigns' : (views[hsh] ? hsh : 'dashboard');
+    var wm = hsh.match(/^widget\/(\w+)/), cm = hsh.match(/^campaign\/(\d+)/), pm = hsh.match(/^photos\/(\d+)/);
+    var v = wm ? 'widgets' : cm ? 'campaigns' : pm ? 'photos' : (views[hsh] ? hsh : 'dashboard');
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-v') === v); });
     preview.frame = null;
     document.querySelectorAll('#tabbar a').forEach(function (a) { var h1 = a.getAttribute('href').slice(2), on = h1 === hsh || (h1 === v && !wm); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     drawer(false);
     if (state.offline && v !== 'dashboard' && v !== 'app') { view.innerHTML = '<div class="empty"><b>Sin conexión</b><p>Esta sección necesita internet. Se abre sola cuando vuelva.</p><a class="btn ghost" href="#/dashboard">Ver el Inicio guardado</a></div>'; return; }
-    if (wm && W(wm[1])) { if (!state.store) return noStore(); editor(W(wm[1])); } else if (cm) campaignEditor(cm[1]); else views[v]();
+    if (wm && W(wm[1])) { if (!state.store) return noStore(); editor(W(wm[1])); } else if (cm) campaignEditor(cm[1]); else views[v](pm && pm[1]);
     window.scrollTo(0, 0);
   }
   var lastHash = location.hash;

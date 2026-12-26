@@ -286,7 +286,9 @@
     var face = list.filter(function (s) { return s.classList.contains('nb-face'); })[0], now = lastApi ? lastApi.vals.filter(function (x, j) { return j !== lastApi.sizeIdx; }).join('|') : '';
     if (lastApi && firstPick === null) firstPick = now;
     // La foto con cara abre la ficha; al elegir otro color manda la foto de ese color, la nítida si la hay
-    var pc = face && now && NB.face(X.productId(), X.api || '', now), pd = face && NB.face(X.productId(), X.api || ''), pf = pc || pd, fi = face && face.querySelector('img');
+    // Una portada elegida en el panel abre la ficha aunque ese color tenga foto propia
+    var opens = firstPick === null || now === firstPick;
+    var pc = face && now && !(opens && NB.ownCover && NB.ownCover(X.productId())) && NB.face(X.productId(), X.api || '', now), pd = face && NB.face(X.productId(), X.api || ''), pf = pc || pd, fi = face && face.querySelector('img');
     if (fi && pf && fi.getAttribute('src') !== pf.src) { fi.srcset = pf.srcset; fi.src = pf.src; }
     var m = face && (pc || firstPick === null || now === firstPick) ? face : v && v.image && list.filter(function (s) { return s.getAttribute('data-image') === String(v.image); })[0] || list[0];
     list.forEach(function (s) { s.classList.toggle('nb-main', s === m); s.classList.remove('nb-odd', 'nb-pair', 'nb-solo', 'nb-ent'); });

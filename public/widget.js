@@ -2156,6 +2156,7 @@
       if (ficha) track('skin_view', { skin: 'product', arm: arm, product: productId() });
     }
     if (arm !== 'new') return;
+    NB.covers = C.photoCovers || {};
     NB.stylesTienda(document);
     if (ficha) { html.classList.add('nb-ficha'); SKIN = true; }
     var menu = null;

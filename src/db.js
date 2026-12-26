@@ -125,6 +125,17 @@ async function migrate() {
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS coupon_error TEXT;
 
+    CREATE TABLE IF NOT EXISTS photo_history (
+      id BIGSERIAL PRIMARY KEY,
+      store_id BIGINT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      product_id BIGINT NOT NULL,
+      kind TEXT NOT NULL,
+      src TEXT NOT NULL,
+      sm TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS photo_history_product ON photo_history (store_id, product_id, id DESC);
+
     CREATE TABLE IF NOT EXISTS messages (
       id BIGSERIAL PRIMARY KEY,
       store_id BIGINT REFERENCES stores(id) ON DELETE CASCADE,

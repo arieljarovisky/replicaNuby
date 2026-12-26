@@ -15,6 +15,7 @@ const { salesSummary, todaySummary } = require('./sales');
 const alerts = require('./alerts');
 const { skinStats } = require('./skinStats');
 const photos = require('./photos');
+const photoPanel = require('./photoPanel');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -513,7 +514,7 @@ app.post('/admin/api/stores/:id/media/upload', requireAdmin, express.raw({ type:
 // El panel lee los valores por defecto de widget.js: se pide con la versión del arranque para que el navegador no use uno viejo
 const BOOT_VERSION = Date.now().toString(36);
 app.get('/admin', requireAdmin, (req, res) => {
-  const html = fs.readFileSync(path.join(PUBLIC_DIR, 'admin.html'), 'utf8').replace('src="/static/widget.js"', `src="/static/widget.js?v=${BOOT_VERSION}"`);
+  const html = fs.readFileSync(path.join(PUBLIC_DIR, 'admin.html'), 'utf8').replace('src="/static/widget.js"', `src="/static/widget.js?v=${BOOT_VERSION}"`).replace('src="/static/admin-photos.js"', `src="/static/admin-photos.js?v=${BOOT_VERSION}"`);
   res.set('Cache-Control', 'no-cache').type('html').send(html);
 });
 app.get('/admin/preview', requireAdmin, (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'preview.html')));
@@ -558,6 +559,8 @@ admin.put('/stores/:id/config', asyncH(async (req, res) => {
   const cfg = req.body && req.body.config;
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return res.status(400).json({ error: 'config inválida' });
   // Al activar carritos abandonados se guarda la fecha: nunca se contacta a carritos anteriores
+  // Las portadas se cambian solo desde Fotos: un panel abierto de antes no las pisa
+  if ((s.config || {}).photoCovers) cfg.photoCovers = s.config.photoCovers; else delete cfg.photoCovers;
   const prev = (s.config || {}).abandoned || {};
   if (cfg.abandoned && cfg.abandoned.enabled) {
     cfg.abandoned.enabledAt = prev.enabled && prev.enabledAt ? prev.enabledAt : new Date().toISOString();
@@ -1139,6 +1142,23 @@ admin.post('/stores/:id/product-photos', asyncH(async (req, res) => {
   try { res.json(await photos.replacePhotos(s, b.productId, swaps, { dryRun: !!b.dryRun, adds, assign })); }
   catch (e) { res.status(502).json({ error: e.message }); }
 }));
+
+// Sección Fotos del panel: portada, galería y foto de cada color
+const photoCtx = (req) => ({ base: baseUrl(req), saveMedia: (buf, type, sid) => { const name = mediaName(sid, type); fs.writeFileSync(path.join(MEDIA_DIR, name), buf); return `${baseUrl(req)}/media/${name}`; }, types: MEDIA_TYPES });
+const photoRoute = (fn) => asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.status(400).json({ error: 'La tienda no está conectada con Tiendanube' });
+  if (req.params.pid && !/^\d{1,15}$/.test(req.params.pid)) return res.status(400).json({ error: 'Producto inválido' });
+  try { res.json(await fn(s, req)); }
+  catch (e) {
+    if (e.status === 401 || e.status === 403) return res.status(400).json({ error: 'Falta el permiso para editar productos. Reconectá la tienda en Instalación.' });
+    console.error('fotos', e.message);
+    res.status(e.user ? 400 : 502).json({ error: e.user ? e.message : 'Tiendanube no aceptó el cambio. Actualizá la página para ver cómo quedó y probá de nuevo.' });
+  } finally { storeCache.delete(String(s.id)); }
+});
+admin.get('/stores/:id/photos', photoRoute((s, req) => photoPanel.list(s, photoCtx(req))));
+admin.get('/stores/:id/photos/:pid', photoRoute((s, req) => photoPanel.detail(s, req.params.pid, photoCtx(req))));
+admin.post('/stores/:id/photos/:pid', photoRoute((s, req) => photoPanel.change(s, req.params.pid, req.body || {}, photoCtx(req))));
 
 admin.get('/stores/:id/products', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
