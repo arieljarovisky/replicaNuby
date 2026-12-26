@@ -144,7 +144,7 @@
     // Diseño nuevo de toda la tienda (public/skins.js y skins-tienda.js). Publicado para todos el 25/12/2026. split: % de visitas que lo ven al publicarlo
     skinProduct: {
       enabled: true, audience: 'all', split: 100,
-      couponText: '15% OFF en tu primera compra', coupon: 'BIENVENIDOALUPO', couponMore: 'Raspá y sumá 5% más', installments: '6 cuotas sin interés', exchange: '30 días',
+      couponText: '15% OFF en tu primera compra', coupon: 'BIENVENIDOALUPO', couponMore: 'Raspá y ganá', installments: '6 cuotas sin interés', exchange: '30 días',
       // Fotos en public/home, armadas desde los originales de la sesión. pos: qué parte se ve al recortarla
       favs: [
         { t: 'Comprar fajas', url: '/damas/fajas/', img: '/static/home/fajas-1600.webp', pos: '50% 10%' },
@@ -2123,7 +2123,7 @@
   // Diseño nuevo de la ficha: decide qué versión ve esta persona. "Solo yo" ve siempre la nueva y no cuenta en la prueba.
   var SKIN = false;
   var SKIN_TOOLS = {
-    modal: openModal,
+    modal: openModal, gift: ico('gift'),
     // Abre el raspá desde el cupón de bienvenida; null si está apagado o ya participó
     scratch: function () {
       if (!C.popup.enabled || store.get('pop_done')) return null;
