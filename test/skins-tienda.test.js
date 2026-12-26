@@ -132,3 +132,7 @@ test('fitLists: el carrusel de productos vuelve a medir si la sección cambia de
   cb(); assert.equal(calls, 1);
   undo.forEach((f) => f()); assert.equal(off, 1);
 });
+test('pie: redes con la cuenta de Lupo Argentina y su ícono', () => {
+  assert.deepEqual(S.REDES.map((r) => r[1]), ['https://www.instagram.com/lupoargentina/', 'https://www.facebook.com/lupoargentina/', 'https://www.tiktok.com/@lupoargentina']);
+  S.REDES.forEach((r) => assert.match(r[2], /^[Mm][\d.]/));
+});
