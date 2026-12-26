@@ -583,6 +583,7 @@
       '.tw-fl-row::-webkit-scrollbar{display:none}',
       '@media (max-width:767px){.tw-fl-row{grid-auto-columns:44%}.tw-fl-t{font-size:18px}}',
       '.tw-fl-c{scroll-snap-align:start;display:flex;flex-direction:column;background:#fff;color:#2b201d;border-radius:12px;overflow:hidden;text-decoration:none;position:relative}',
+      '.tw-fl-i{position:relative;display:block}',
       '.tw-fl-c img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#f3f1ee}',
       '.tw-fl-p{position:absolute;top:8px;left:8px;background:var(--fl-a);color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:3px 9px}',
       '.tw-fl-b{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px;flex:1}',
@@ -1489,11 +1490,8 @@
       if (cfgW.enabled && cfgW.onCards && id) {
         // Los carruseles copian tarjetas con el corazón adentro, pero sin su acción
         $$('.tw-heart', card).forEach(function (x) { x.remove(); });
-        var h = el('button', { 'class': 'tw-heart tw-root', type: 'button', 'data-n': name, html: heartSVG() });
         // La foto y el precio se leen al tocar: al cargar la página todavía pueden no ser los definitivos
-        h.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); wishToggle(cardItem(card, id, name)); });
-        heartState(h, wishHas(id));
-        imgBox.appendChild(h);
+        imgBox.appendChild(heartBtn(id, name, function () { return cardItem(card, id, name); }));
       }
     });
   }
@@ -1530,6 +1528,12 @@
     store.set('wish', list.slice(0, 60));
     wishRender();
   }
+  function heartBtn(id, name, item) {
+    var h = el('button', { 'class': 'tw-heart tw-root', type: 'button', 'data-id': id, 'data-n': name, html: heartSVG() });
+    h.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); wishToggle(item()); });
+    heartState(h, wishHas(id));
+    return h;
+  }
   function heartState(h, on) {
     h.classList.toggle('on', on);
     h.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -1539,8 +1543,7 @@
   function wishRender() {
     var list = wishList();
     $$('.tw-heart').forEach(function (h) {
-      var card = h.closest(S.card); var id = card && card.getAttribute('data-product-id');
-      heartState(h, !!id && wishHas(id));
+      heartState(h, wishHas(h.getAttribute('data-id')));
     });
     var wb = $('.tw-wish-btn'); if (wb) wb.classList.toggle('on', wishHas(productId()));
     var fab = $('.tw-wish-fab');
@@ -2594,15 +2597,22 @@
       '<div class="tw-fl-timer">' + esc(cfg.timerText) + ' <b>00</b>:<b>00</b>:<b>00</b></div></div><div class="tw-fl-row">' +
       items.map(function (it) {
         var low = it.stock != null && it.stock > 0 && it.stock <= (Number(cfg.lowStock) || 0);
+        // Con el diseño nuevo, la misma foto con cara que muestran las otras listas
+        var f = document.documentElement.classList.contains('nb-tienda') && window.NBSkins && window.NBSkins.face(String(it.id), SERVER ? SERVER.api : '');
         return '<a class="tw-fl-c" href="' + esc(safeUrl(it.url) || '#') + '" data-id="' + esc(it.id) + '">' +
-          (safeUrl(it.image) || /^data:image\/svg/.test(it.image || '') ? '<img src="' + esc(String(it.image).replace(/-1024-1024(\.\w+)$/, '-480-0$1')) + '" alt="" loading="lazy">' : '') +
-          '<span class="tw-fl-p">−' + esc(it.pct) + '%</span><span class="tw-fl-b"><span class="tw-fl-n">' + esc(it.name) + '</span>' +
+          '<span class="tw-fl-i">' + (f ? '<img src="' + esc(f.src) + '" srcset="' + esc(f.srcset) + '" sizes="(min-width:768px) 25vw, 47vw" alt="" loading="lazy">' : safeUrl(it.image) || /^data:image\/svg/.test(it.image || '') ? '<img src="' + esc(String(it.image).replace(/-1024-1024(\.\w+)$/, '-480-0$1')) + '" alt="" loading="lazy">' : '') +
+          '</span><span class="tw-fl-p">−' + esc(it.pct) + '%</span><span class="tw-fl-b"><span class="tw-fl-n">' + esc(it.name) + '</span>' +
           '<span class="tw-fl-old">' + esc(it.price) + '</span><span class="tw-fl-new">' + esc(it.flash) + '</span>' +
           (low ? '<span class="tw-fl-low">' + esc(String(cfg.lowStockText).replace('{stock}', it.stock)) + '</span>' : '') +
           (cfg.buttonText ? '<span class="tw-fl-go">' + esc(cfg.buttonText) + ' →</span>' : '') + '</span></a>';
       }).join('') + '</div></div>';
     var bs = $$('.tw-fl-timer b', box);
     ticks.push(function (t) { bs.forEach(function (b, i) { b.textContent = t[i]; }); });
+    if (C.wishlist.enabled && C.wishlist.onCards) $$('.tw-fl-c', box).forEach(function (a, i) {
+      var it = items[i];
+      // El precio de lista: el de la oferta vence a la medianoche
+      $('.tw-fl-i', a).appendChild(heartBtn(String(it.id), it.name, function () { var im = $('img', a); return { id: String(it.id), name: it.name, url: it.url, img: im ? im.currentSrc || im.src : '', price: it.price }; }));
+    });
     $$('.tw-fl-c', box).forEach(function (a) { a.addEventListener('click', function () { emit('flash_click', { product: a.getAttribute('data-id'), from: 'home' }); }); });
     if (onPage && !isHome()) {
       var ph = $('.section-page-header'), grid = $('.section-main-products-grid') || ($('.js-product-table') && $('.js-product-table').closest('section'));

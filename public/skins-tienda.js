@@ -288,7 +288,7 @@
       H + '.tw-reels{max-width:none;margin:0;padding:80px 40px 0}' + H + '.tw-reels .tw-reel-vid{border-radius:6px}' + H + '.tw-reel-prod img{display:none}' + H + '.tw-reel-name{font-size:16px;font-weight:500;line-height:1.3;min-height:2.6em}' + H + '.tw-reel-price{font-size:17px!important;margin:4px 0 2px!important}' + H + '.tw-reel-inst,' + H + '.tw-reel-tr{font-size:15px!important;line-height:1.35!important;color:#555!important;margin:0!important}' + H + '.tw-reel-buy{background:#fff!important;color:#121212!important;border:1px solid #121212;border-radius:4px!important;padding:12px!important;font-weight:600!important;font-size:16px!important}',
       H + '.tw-reels .nb-p{margin:-18px 0 24px;font-size:17px;color:#555}' + H + '.tw-reel-meta{padding-top:12px}',
       T + '.tw-fl{background:#e9e9ee!important;color:#121212!important;padding:48px 0 52px;margin:80px 0 0;--fl-a:#121212!important}' + T + '.tw-fl *{' + ff + '}' + T + '.tw-fl-in{max-width:none;padding:0 40px}' + T + '.tw-fl-h{padding:0 0 24px}' + T + '.tw-fl-t{font-size:32px;font-weight:500}' + T + '.tw-fl-t svg,' + T + '.tw-fl-go,' + T + '.tw-fl-s{display:none}',
-      T + '.tw-fl-timer{font-size:17px;font-weight:400;gap:4px}' + T + '.tw-fl-timer b{background:none;padding:0;min-width:1.25em;font-size:17px;font-weight:700}' + T + '.tw-fl-row{padding:0;gap:24px;grid-auto-columns:minmax(200px,1fr)}' + T + '.tw-fl-c{border-radius:0;color:#121212}' + T + '.tw-fl-p{top:12px;left:12px;border-radius:4px;font-size:15px;font-weight:600;padding:4px 10px}',
+      T + '.tw-fl-timer{font-size:17px;font-weight:400;gap:4px}' + T + '.tw-fl-timer b{background:none;padding:0;min-width:1.25em;font-size:17px;font-weight:700}' + T + '.tw-fl-row{padding:0;gap:24px;grid-auto-columns:minmax(200px,1fr)}' + T + '.tw-fl-c{border-radius:0;color:#121212}' + T + '.tw-fl-c img{aspect-ratio:3/4;background:#f3f2f2}' + T + '.tw-fl-p{top:12px;left:12px;border-radius:4px;font-size:15px;font-weight:600;padding:4px 10px}',
       T + '.tw-fl-b{padding:14px 16px 20px;gap:4px;display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:8px}' + T + '.tw-fl-n{grid-column:1/-1;font-size:16px;font-weight:500;line-height:1.3;min-height:2.6em}' + T + '.tw-fl-new{order:1;font-size:20px;font-weight:700;color:#121212}' + T + '.tw-fl-old{order:2;font-size:15px;color:#5c5c5c}' + T + '.tw-fl-low{order:3;grid-column:1/-1;font-size:14px;color:#9b1c1c}',
       'html.nb-cat .tw-fl{margin:32px 0 0;padding:32px 0}',
       D + H + '.js-header{position:relative;z-index:1000}' + 'html.nb-home.nb-over .sticky-header-wrapper:not(.is-fixed){position:absolute!important;left:0;right:0;top:0}html.nb-home.nb-over .sticky-header-wrapper:not(.is-fixed) .js-head-main:not(.nb-q-on){background:transparent!important;border-color:transparent}html.nb-home.nb-over .sticky-header-placeholder{height:0!important;display:none!important}',
@@ -527,11 +527,12 @@
       im.style.setProperty('object-fit', 'contain', 'important');
       im.style.setProperty('object-position', 'center');
       // Fondo gris propio: la tarjeta toma ese color para que no se note dónde termina la foto
-      if (box && Math.min(bg[0], bg[1], bg[2]) < 245) { im.style.setProperty('mix-blend-mode', 'normal', 'important'); im.style.setProperty('background', 'rgb(' + bg.join(',') + ')', 'important'); }
+      if ((!box || Math.min(bg[0], bg[1], bg[2]) < 245)) { im.style.setProperty('mix-blend-mode', 'normal', 'important'); im.style.setProperty('background', 'rgb(' + bg.join(',') + ')', 'important'); }
     }
     function look(im) {
-      if (!im || !im.classList || !(im.classList.contains('product-item-image') || im.classList.contains('quickshop-image')) || !im.closest('.js-item-product')) return;
-      var m = /^(https:\/\/[^ ]*mitiendanube\.com\/.+)-\d+-\d+\.webp/.exec(im.currentSrc || '');
+      var fl = im && im.closest && im.closest('.tw-fl-c'); // ofertas relámpago
+      if (!fl && (!im || !im.classList || !(im.classList.contains('product-item-image') || im.classList.contains('quickshop-image')) || !im.closest('.js-item-product'))) return;
+      var m = /^(https:\/\/[^ ]*mitiendanube\.com\/.+)-\d+-\d+\.(?:webp|jpe?g|png)/.exec(im.currentSrc || '');
       // La compra rápida usa siempre la misma imagen: al pasar a otro producto no quedan los ajustes del anterior
       if (!m) { if (im.nbk) { im.nbk = ''; ['object-fit', 'object-position', 'mix-blend-mode', 'background'].forEach(function (p) { im.style.removeProperty(p); }); } return; }
       var k = m[1]; if (im.nbk === k) return; im.nbk = k;
@@ -550,7 +551,7 @@
     }
     function onload(e) { look(e.target); }
     document.addEventListener('load', onload, true);
-    X.$$('.js-item-product .product-item-image').forEach(function (i) { if (i.complete) look(i); });
+    X.$$('.js-item-product .product-item-image, .tw-fl-c img').forEach(function (i) { if (i.complete) look(i); });
     undo.push(function () { document.removeEventListener('load', onload, true); });
   }
   // Carrito: productos y datos arriba, con desplazamiento; total, envío gratis y botones siempre a la vista abajo

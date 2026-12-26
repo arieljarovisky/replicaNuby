@@ -201,3 +201,6 @@ test('compra rápida: en celular la foto va de lado a lado', () => {
   assert.match(block, /\.js-quickshop-image-padding\{[^}]*width:100%!important;max-width:none!important[^}]*aspect-ratio:4\/5/);
   assert.match(block, /\.quickshop-image\{[^}]*object-fit:cover!important/);
 });
+test('ofertas relámpago: la foto es vertical, como en las otras listas', () => {
+  assert.match(S.cssTienda(), /html\.nb-tienda \.tw-fl-c img\{aspect-ratio:3\/4/);
+});

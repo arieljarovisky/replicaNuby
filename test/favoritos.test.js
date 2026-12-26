@@ -56,3 +56,33 @@ test('favoritos: las tarjetas que se cargan después, o copiadas por el carrusel
   cards[3].querySelector('.tw-heart').click();
   assert.equal(cards[0].querySelector('.tw-heart').getAttribute('aria-pressed'), 'true');
 });
+async function relampago(extra) {
+  const dom = new JSDOM('<html class="nb-tienda"><body><main><section>x</section></main></body></html>', { url: 'https://lupo.ar/', runScripts: 'outside-only', pretendToBeVisual: true });
+  open.push(dom);
+  const w = dom.window;
+  w.matchMedia = () => ({ matches: false, addEventListener() {} });
+  w.NBSkins = { face: (id) => id === 'd1' ? { src: 'https://x/d1.webp', srcset: 'https://x/d1-480.webp 480w' } : null };
+  w.TW_PREVIEW = true; w.TW_PREVIEW_PAGE = 'home';
+  w.TW_REMOTE_CONFIG = Object.assign({ flash: { enabled: true }, wishlist: { enabled: true, onCards: true } }, extra);
+  w.eval(SRC);
+  await new Promise((r) => setTimeout(r, 100));
+  return w.document;
+}
+test('ofertas relámpago: cada tarjeta tiene su corazón, y guarda el precio de lista porque la oferta termina', async () => {
+  const d = await relampago(), hs = d.querySelectorAll('.tw-fl-c .tw-heart');
+  assert.equal(hs.length, 4);
+  hs[0].click();
+  assert.equal(hs[0].getAttribute('aria-pressed'), 'true');
+  assert.equal(hs[1].getAttribute('aria-pressed'), 'false');
+  assert.equal(d.querySelector('.tw-wi small').textContent, '$67.163');
+});
+test('ofertas relámpago: sin corazón si está apagado en las tarjetas', async () => {
+  const d = await relampago({ wishlist: { enabled: true, onCards: false } });
+  assert.equal(d.querySelectorAll('.tw-fl-c').length, 4);
+  assert.equal(d.querySelectorAll('.tw-heart').length, 0);
+});
+test('ofertas relámpago: usa la misma foto con cara que el resto de la tienda', async () => {
+  const im = [...(await relampago()).querySelectorAll('.tw-fl-c img')];
+  assert.equal(im[0].getAttribute('src'), 'https://x/d1.webp');
+  assert.match(im[1].getAttribute('src'), /^data:image/);
+});
