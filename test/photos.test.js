@@ -49,3 +49,15 @@ test('ordena aunque Tiendanube deje posiciones repetidas', async () => {
   assert.strictEqual(await orderPhotos({}, 1, [1, 3, 2], { tn }), true);
   await assert.rejects(orderPhotos({}, 1, [1, 3], { tn }));
 });
+test('suma fotos detrás de la indicada y asigna las nuevas por color', async () => {
+  const tn = fake(); tn.p.variants[1].values = [{ es: 'Blanco' }]; tn.p.variants[2].values = [{ es: 'Negro' }];
+  const r = await replacePhotos({}, 1, [swaps[1]], { tn, adds: [{ after: 'foto-2-h2', src: 'https://n/c.jpg' }, { after: 'foto-2-h2', src: 'https://n/d.jpg' }], assign: [{ option: 'Blanco', src: 'https://n/c.jpg' }] });
+  assert.deepStrictEqual(tn.p.images.map((i) => i.src.split('/').pop()), ['foto-1-h1-1024-1024.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'foto-3-h3-1024-1024.jpg']);
+  assert.deepStrictEqual(tn.p.variants.map((v) => v.image_id), [1, 101, 100, null]);
+  assert.ok(r.ordered && r.variantsOk);
+});
+test('si un color no existe, no toca nada', async () => {
+  const tn = fake();
+  await assert.rejects(replacePhotos({}, 1, [swaps[0]], { tn, assign: [{ option: 'Verde', src: 'https://n/a.jpg' }] }));
+  assert.strictEqual(tn.calls.length, 0);
+});

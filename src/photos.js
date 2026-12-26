@@ -1,5 +1,7 @@
 // Reemplaza fotos de un producto en Tiendanube sin perder el orden ni la foto asignada a cada variante.
 // swaps: [{ from: parte de la dirección de la foto actual, src: dirección de la foto nueva }]
+// adds: [{ after: igual que from, src }] suma una foto detrás de esa (o detrás de su reemplazo), sin borrar nada
+// assign: [{ option: 'Blanco', src }] asigna una de las fotos nuevas a las variantes con esa opción
 const tnDefault = require('./tiendanube');
 
 const byPos = (a, b) => (a.position || 0) - (b.position || 0) || a.id - b.id;
@@ -23,7 +25,7 @@ async function orderPhotos(store, productId, order, { tn = tnDefault } = {}) {
   return same(await now());
 }
 
-async function replacePhotos(store, productId, swaps, { dryRun = false, tn = tnDefault } = {}) {
+async function replacePhotos(store, productId, swaps, { dryRun = false, adds = [], assign = [], tn = tnDefault } = {}) {
   const base = `/products/${productId}`;
   const product = await tn.get(store, base);
   if (!product) throw new Error('No existe el producto ' + productId);
@@ -35,12 +37,27 @@ async function replacePhotos(store, productId, swaps, { dryRun = false, tn = tnD
     if (hit.length !== 1) { missing.push(s.from); continue; }
     plan.push({ old: hit[0], src: s.src, variants: (product.variants || []).filter((v) => v.image_id === hit[0].id).map((v) => v.id) });
   }
+  const plus = [];
+  for (const a of adds) {
+    const hit = before.filter((i) => String(i.src).includes(a.after));
+    if (hit.length !== 1) missing.push(a.after); else plus.push({ after: hit[0], src: a.src });
+  }
+  const news = plan.concat(plus).map((p) => p.src);
+  const setTo = new Map(); // variante → foto nueva
+  for (const a of assign) {
+    const vs = (product.variants || []).filter((v) => (v.values || []).some((x) => Object.values(x || {}).includes(a.option)));
+    if (!vs.length || !news.includes(a.src)) missing.push(a.option); else vs.forEach((v) => setTo.set(v.id, a.src));
+  }
   const report = {
     productId: String(productId), total: before.length, missing,
     before: before.map((i) => ({ id: i.id, src: i.src, variants: (product.variants || []).filter((v) => v.image_id === i.id).map((v) => v.id) })),
-    changes: plan.map((p) => ({ from: p.old.id, src: p.src, variants: p.variants.length }))
+    changes: plan.map((p) => ({ from: p.old.id, src: p.src, variants: p.variants.length })),
+    adds: plus.map((p) => ({ after: p.after.id, src: p.src })), assign: [...setTo].map(([id, src]) => ({ variant: id, src }))
   };
-  if (dryRun || !plan.length) return report;
+  if (dryRun || (!plan.length && !plus.length)) return report;
+  // Con fotos que se suman o se asignan, un dato que no coincide frena todo antes de tocar nada
+  if (missing.length && (adds.length || assign.length)) throw new Error('No coincide: ' + missing.join(', '));
+  const made = new Map(); // foto nueva → id
 
   for (const p of plan) {
     const body = { src: p.src };
@@ -58,14 +75,25 @@ async function replacePhotos(store, productId, swaps, { dryRun = false, tn = tnD
     }
     await tn.api(store, 'DELETE', `${base}/images/${p.old.id}`);
     order[order.indexOf(p.old.id)] = img.id;
+    made.set(p.src, img.id); p.id = img.id;
   }
+  const tail = new Map(); // después de cuál va la próxima que se suma a la misma foto
+  for (const a of plus) {
+    const img = await tn.post(store, `${base}/images`, { src: a.src });
+    if (!img || !img.id) throw new Error('Tiendanube no devolvió la foto nueva');
+    const sw = plan.find((p) => p.old.id === a.after.id), ref = tail.get(a.after.id) || (sw ? sw.id : a.after.id);
+    order.splice(order.indexOf(ref) + 1, 0, img.id);
+    tail.set(a.after.id, img.id); made.set(a.src, img.id);
+  }
+  for (const [v, src] of setTo) await tn.api(store, 'PUT', `${base}/variants/${v}`, { image_id: made.get(src) });
   await orderPhotos(store, productId, order, { tn });
   const after = await tn.get(store, base);
   const imgs = (after.images || []).slice().sort(byPos);
   report.after = imgs.map((i) => ({ id: i.id, src: i.src }));
   report.ordered = imgs.length === order.length && imgs.every((i, k) => i.id === order[k]);
-  const was = new Map((product.variants || []).map((v) => [v.id, before.findIndex((i) => i.id === v.image_id)]));
-  report.variantsOk = (after.variants || []).every((v) => imgs.findIndex((i) => i.id === v.image_id) === was.get(v.id));
+  const swapped = new Map(plan.map((p) => [p.old.id, p.id]));
+  const want = new Map((product.variants || []).map((v) => [v.id, setTo.has(v.id) ? made.get(setTo.get(v.id)) : swapped.get(v.image_id) || v.image_id]));
+  report.variantsOk = (after.variants || []).every((v) => (v.image_id || null) === (want.get(v.id) || null));
   return report;
 }
 

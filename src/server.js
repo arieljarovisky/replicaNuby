@@ -1128,14 +1128,15 @@ admin.get('/stores/:id/product-categories', asyncH(async (req, res) => {
 admin.post('/stores/:id/product-photos', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   if (!s.access_token) return res.status(400).json({ error: 'La tienda no está conectada' });
-  const b = req.body || {}, swaps = Array.isArray(b.swaps) ? b.swaps : [];
+  const b = req.body || {}, list = (x) => (Array.isArray(x) ? x : []), swaps = list(b.swaps), adds = list(b.adds), assign = list(b.assign);
   if (Array.isArray(b.order) && b.order.length && b.order.every(Number.isInteger) && /^\d+$/.test(String(b.productId || ''))) {
     try { return res.json({ ordered: await photos.orderPhotos(s, b.productId, b.order) }); }
     catch (e) { return res.status(502).json({ error: e.message }); }
   }
-  if (!/^\d+$/.test(String(b.productId || '')) || !swaps.length || swaps.length > 30 ||
-    !swaps.every((x) => x && String(x.from || '').length > 8 && /^https:\/\//.test(x.src || ''))) return res.status(400).json({ error: 'Datos incompletos' });
-  try { res.json(await photos.replacePhotos(s, b.productId, swaps, { dryRun: !!b.dryRun })); }
+  if (!/^\d+$/.test(String(b.productId || '')) || !(swaps.length + adds.length) || swaps.length + adds.length > 30 ||
+    !swaps.every((x) => x && String(x.from || '').length > 8 && /^https:\/\//.test(x.src || '')) ||
+    !adds.every((x) => x && String(x.after || '').length > 8 && /^https:\/\//.test(x.src || '')) || !assign.every((x) => x && x.option && x.src)) return res.status(400).json({ error: 'Datos incompletos' });
+  try { res.json(await photos.replacePhotos(s, b.productId, swaps, { dryRun: !!b.dryRun, adds, assign })); }
   catch (e) { res.status(502).json({ error: e.message }); }
 }));
 
