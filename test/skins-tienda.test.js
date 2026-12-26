@@ -194,3 +194,10 @@ test('compra rápida: en computadora la foto llena todo el lado izquierdo', () =
   assert.match(block, /\.quickshop-image-container\{[^}]*padding:0!important/);
   assert.match(block, /\.quickshop-image\{[^}]*height:100%!important[^}]*object-fit:cover!important/);
 });
+test('compra rápida: en celular la foto va de lado a lado', () => {
+  const css = S.cssTienda(), i = css.indexOf('@media (max-width:767px){html.nb-tienda #quickshop-modal ');
+  assert.ok(i > 0);
+  const block = css.slice(i, css.indexOf('}}', i));
+  assert.match(block, /\.js-quickshop-image-padding\{[^}]*width:100%!important;max-width:none!important[^}]*aspect-ratio:4\/5/);
+  assert.match(block, /\.quickshop-image\{[^}]*object-fit:cover!important/);
+});
