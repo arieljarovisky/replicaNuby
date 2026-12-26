@@ -170,3 +170,14 @@ test('productos similares: tarjeta vertical y foto entera, sin recorte', () => {
   assert.match(rule('.product-item-image-container'), /aspect-ratio:3\/4!important/);
   assert.match(rule('.product-item-image'), /object-fit:contain!important/);
 });
+
+test('menú de celular: el gesto no pasa a la página de atrás', () => {
+  const box = (scrollTop, scrollHeight) => ({ scrollTop, scrollHeight, clientHeight: 600 });
+  assert.equal(S.holds(null, -10), true);
+  assert.equal(S.holds(box(0, 600), -10), true);
+  assert.equal(S.holds(box(0, 600), 10), true);
+  assert.equal(S.holds(box(0, 900), -10), false);
+  assert.equal(S.holds(box(0, 900), 10), true);
+  assert.equal(S.holds(box(300, 900), -10), true);
+  assert.equal(S.holds(box(300, 900), 10), false);
+});

@@ -58,6 +58,12 @@
   // Reserva de turnos del showroom (sitio aparte)
   var TURNOS = NB.turnos = 'https://turnos.lupo.ar/';
   // Páginas de información del menú del tema: la guía a la vista y el resto dentro de Ayuda
+  // Con el menú abierto, ¿el gesto movería la página de atrás? dy > 0: el dedo baja.
+  // box es la lista del menú, o null si se tocó fuera de ella.
+  NB.holds = function (box, dy) {
+    if (!box) return true;
+    return dy > 0 ? box.scrollTop <= 0 : box.scrollTop + box.clientHeight >= box.scrollHeight - 1;
+  };
   NB.help = function (menu) {
     var ex = menu.extra.slice(), has = function (re) { return ex.some(function (e) { return re.test(e.p); }); };
     if (!has(/preguntas/)) ex.unshift({ t: 'Preguntas frecuentes', url: '/preguntas-frecuentes/', p: '/preguntas-frecuentes' });
@@ -205,13 +211,12 @@
       T + '#nav-hamburger .nav-list>:not(.nb-menu),' + T + '#nav-hamburger .nav-secondary,' + T + '#nav-hamburger>.modal-footer{display:none!important}',
       T + '#nav-hamburger{top:8px!important;bottom:8px!important;height:auto!important;max-height:none!important;width:calc(100% - 16px)!important;max-width:458px;background:#fff!important;color:#121212;box-shadow:none!important}' + T + '#nav-hamburger.modal-visible{left:8px!important;right:auto!important;z-index:20002!important}' + T + '#nav-hamburger.modal-visible+.modal-overlay{z-index:20001!important}',
       T + '#nav-hamburger>.modal-header{flex:none;display:flex;justify-content:flex-start;align-items:center;min-height:0;height:auto;padding:16px 24px 8px!important;background:#fff!important;border:0!important}' + T + '#nav-hamburger>.modal-header .modal-close{position:static;display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;padding:0;border:1px solid #dcdce2!important;border-radius:50%;background:#fff}' + T + '#nav-hamburger>.modal-header svg{width:16px;height:16px;margin:0}',
-      T + '#nav-hamburger>.modal-body{flex:1 1 auto;height:auto!important;min-height:0;padding:8px 24px 24px!important;background:#fff!important;overflow-y:auto}' + T + '#nav-hamburger .nav-list{margin:0;padding:0;background:none}',
+      T + '#nav-hamburger>.modal-body{flex:1 1 auto;height:auto!important;min-height:0;padding:8px 24px 24px!important;background:#fff!important;overflow-y:auto;overscroll-behavior:contain}' + T.trim() + ':has(#nav-hamburger.modal-visible){overflow:hidden}' + T + '#nav-hamburger .nav-list{margin:0;padding:0;background:none}',
       T + '.nb-menu[data-l="1"] .nb-l2,' + T + '.nb-menu[data-l="2"] .nb-l1{display:none}',
       T + '.nb-menu .cta{display:flex;align-items:center;justify-content:center;height:48px;margin:0 0 20px;border:1px solid #121212;font-size:15px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#121212;text-decoration:none}',
       T + '.nb-menu .it{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;margin:0;padding:0;border:0;background:none;text-align:left;font-size:18px;font-weight:500;color:#121212;text-decoration:none;cursor:pointer}' + T + '.nb-menu .it i{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#e9e9ee}' + T + '.nb-menu .it i:after{content:"";width:7px;height:7px;margin-left:-3px;border:solid #121212;border-width:0 2px 2px 0;transform:rotate(-45deg)}',
       T + '.nb-menu .sm{min-height:44px;font-size:16px;font-weight:400;color:#555}' + T + '.nb-menu hr{height:1px;margin:16px 0 12px;border:0;background:#dcdce2;opacity:1}',
       T + '.nb-menu .bk{justify-content:flex-start;gap:12px;font-weight:400;color:#555}' + T + '.nb-menu .bk:before{content:"";width:9px;height:9px;margin-left:3px;border:solid #121212;border-width:0 0 2px 2px;transform:rotate(45deg)}' + T + '.nb-menu .all{font-weight:700}' + T + '.nb-menu .it:focus:not(:focus-visible){outline:none}',
-      T + '.nb-menu .ph{display:block;margin-top:16px}' + T + '.nb-menu .ph img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;object-position:50% 20%}',
       /* páginas de contenido: Guía de fajas (.lg), Mayorista (.lp), Preguntas y Devoluciones (.lupo-faq), Locales (.lloc) y Contacto */
       O + 'main,' + O + 'main *:not(svg):not(svg *){' + ff + '}' + O + 'main{background:#fff;color:#121212}',
       O + '.lg-title,' + O + '.lloc-title,' + O + '.page-header-title,' + O + '.lupo-faq h1,' + O + '.lp-titulo{font-size:44px!important;font-weight:600!important;line-height:1.12!important;letter-spacing:0!important;color:#121212!important}' + O + '.lg h2,' + O + '.lp-h2,' + O + '.lupo-faq h2{font-size:32px!important;font-weight:600!important;line-height:1.2!important;letter-spacing:0!important;color:#121212!important}',
@@ -403,17 +408,15 @@
     // celular
     var mob = X.$('#nav-hamburger .nav-list');
     if (mob) {
-      // Dos niveles, como Lupo Brasil: la lista y, al tocar una flecha, sus categorías con una foto
+      // Dos niveles, como Lupo Brasil: la lista y, al tocar una flecha, sus categorías
       var m = X.el('div', { 'class': 'nb-menu', 'data-l': '1' }), l1 = X.el('div', { 'class': 'nb-l1' }), l2 = X.el('div', { 'class': 'nb-l2' }), body = X.$('#nav-hamburger>.modal-body'), last = null;
-      var acc = X.$('#nav-hamburger .nav-panel-account-links a'), sk = X.C.skinProduct || {}, pics = (sk.favs || []).concat(sk.cats || []);
+      var acc = X.$('#nav-hamburger .nav-panel-account-links a');
       var go = function (n) { m.setAttribute('data-l', n); if (body) body.scrollTop = 0; };
-      var pic = function (g) { var f = function (x) { return pics.filter(function (c) { return c && c.img && path(c.url) === x; })[0]; }; return f(g.p) || g.subs.map(function (y) { return f(y.p); }).filter(Boolean)[0]; };
       var sub = function (g, btn) {
         l2.innerHTML = '';
         var back = X.el('button', { type: 'button', 'class': 'it bk', text: g.t, 'aria-label': 'Volver al menú', onclick: function () { go(1); if (last) last.focus(); } });
         l2.appendChild(back); l2.appendChild(a('Ver todo', g.url, { 'class': 'it all' }));
         g.subs.forEach(function (y) { l2.appendChild(a(y.t, y.url, { 'class': 'it' })); });
-        var c = pic(g); if (c) l2.appendChild(X.el('a', { href: g.url, 'class': 'ph', 'aria-label': 'Ver todo en ' + g.t }, [img(c.img, '92vw')]));
         last = btn; go(2); back.focus();
       };
       l1.appendChild(a(acc ? acc.textContent.trim() : 'Mi cuenta', acc ? acc.getAttribute('href') : '/account/login/', { 'class': 'cta' }));
@@ -427,6 +430,17 @@
       m.appendChild(l1); m.appendChild(l2);
       var reset = function (e) { if (e.target.closest && e.target.closest('.js-modal-open-private[data-target="#nav-hamburger"]')) go(1); };
       document.addEventListener('click', reset, true); undo.push(function () { document.removeEventListener('click', reset, true); });
+      // El tema no frena la página de atrás, y en iPhone no alcanza con overflow:hidden
+      var nav = X.$('#nav-hamburger'), y0 = 0;
+      var ts = function (e) { y0 = e.touches[0].clientY; };
+      var tm = function (e) {
+        if (!nav.classList.contains('modal-visible') || e.touches.length > 1 || !e.cancelable) return;
+        if (e.target.closest && e.target.closest('.tw-root')) return; // avisos propios encima del menú
+        var y = e.touches[0].clientY, dy = y - y0; y0 = y;
+        if (dy && NB.holds(body && body.contains(e.target) ? body : null, dy)) e.preventDefault();
+      };
+      document.addEventListener('touchstart', ts, { passive: true }); document.addEventListener('touchmove', tm, { passive: false });
+      undo.push(function () { document.removeEventListener('touchstart', ts); document.removeEventListener('touchmove', tm); });
       add(m, function (n) { mob.appendChild(n); }, undo);
     }
     cart(undo); faces(undo); photos(undo);
