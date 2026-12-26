@@ -149,7 +149,7 @@
 
   /* ---------- estilos ---------- */
   NB.cssTienda = function () {
-    var T = 'html.nb-tienda ', H = 'html.nb-home ', K = 'html.nb-cat ', O = 'html.nb-otra ', D = '@media (min-width:768px){', M = '@media (max-width:767px){', P = T + '.js-item-product:not(.js-quickshop-container) ', R = T + '.section-related-products .js-item-product:not(.js-quickshop-container) ';
+    var T = 'html.nb-tienda ', H = 'html.nb-home ', K = 'html.nb-cat ', O = 'html.nb-otra ', D = '@media (min-width:768px){', M = '@media (max-width:767px){', P = T + '.js-item-product:not(.js-quickshop-container) ', R = T + ':is(.section-related-products,.section-featured-home) .js-item-product:not(.js-quickshop-container) ';
     var W = T + ':is(.tw-fs,.tw-sticky,.tw-launch,.tw-wa,.tw-toast,.tw-cd,.tw-ov,.tw-drawer,.tw-live,.tw-stock,.tw-wch,.tw-up)', V = T + '.tw-modal:not(.reel)', G = T + '.nb-guia ';
     var Q = T + '#modal-cart', Z = T + '#quickshop-modal', L = T + ':is(.js-product-table,.swiper-wrapper:has(>.js-item-product))', J = '.js-item-product:not(.js-quickshop-container)', ff = 'font-family:Barlow,Arial,sans-serif!important';
     return [
@@ -255,8 +255,10 @@
       /* tarjetas de producto */
       P.trim() + '{border:0!important;border-radius:0!important;box-shadow:none!important;background:none!important;padding:0!important}',
       P + '.product-item-image-container{background:#f3f2f2!important;border-radius:0!important;margin:0!important;padding:0!important}' + P + '.product-item-image{mix-blend-mode:multiply;border-radius:0!important}',
-      // Productos similares: tarjeta vertical y foto entera, como en Lupo Brasil
+      // Productos similares y listas del inicio: tarjeta vertical y foto entera, como en Lupo Brasil
       R + '.product-item-image-container{height:auto!important;max-height:none!important;aspect-ratio:3/4!important}' + R + '.product-item-image-container>[style*="padding-bottom"]{padding-bottom:133.33%!important}' + R + '.js-product-item-image-link-private{position:absolute!important;inset:0;height:100%!important}' + R + '.product-item-image{transition:none!important;animation:none!important;inset:0!important;translate:none!important;transform:none!important;margin:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important}',
+      // En el inicio la foto llena la tarjeta, como en las categorías (los packs anchos se ven enteros: photos())
+      T + '.section-featured-home .js-item-product:not(.js-quickshop-container) .product-item-image-container .product-item-image{object-fit:cover!important}',
       P + '.product-item-slider-wrapper{width:100%!important}' + P + '.product-item-slider-slide{background:#f3f2f2;width:100%!important;flex:none!important;margin:0!important}' + P + '.product-item-information{padding:12px 0 0!important}' + P + '.product-item-colors-container{height:22px!important;min-height:0!important;margin:0 0 8px!important}' + P + '.product-item-colors-bullet{width:20px!important;height:20px!important;border-radius:0!important;border:1px solid #a5a5ab!important}',
       P + '.product-item-name{font-size:17px!important;line-height:1.3!important;font-weight:500!important;color:#121212!important;height:auto!important;min-height:2.6em!important;max-height:2.6em!important;margin:0 0 4px!important}',
       P + '.tw-rv-card{font-size:14px;color:#555;margin:0}' + P + '.tw-rv-card .tw-stars span:not(:first-child){display:none}' + P + '.tw-rv-card .tw-stars span{color:#121212!important}',
