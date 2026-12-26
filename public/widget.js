@@ -1310,6 +1310,14 @@
     var tools = el('div', { 'class': 'tw-size-tools tw-root' });
     insertBefore(tools, anchor);
     tools.appendChild(el('button', { 'class': 'tw-link', type: 'button', text: cfg.linkText, onclick: function () {
+      emit('size_chart_open', { chart: key });
+      // Diseño nuevo: guía dibujada (skins-tienda.js). Si no hay datos para armarla, sigue la tabla o imagen del panel
+      var guide = document.documentElement.classList.contains('nb-tienda') && window.NBSkins.guideHTML ? window.NBSkins.guideHTML(key, chart, cfg.fitFinder !== false) : '';
+      if (guide) {
+        var gm = openModal(el('div', { 'class': 'nb-guia', html: guide }), { cls: 'wide' }), go = $('.nb-g-calc', gm.modal);
+        if (go) go.onclick = function () { gm.close(); openFit(chart.fit, key); };
+        return;
+      }
       var html = '<h3>' + esc(chart.title || 'Tabla de talles') + '</h3>';
       if (safeUrl(chart.image)) html += '<img class="tw-full" src="' + esc(chart.image) + '" alt="Tabla de talles">';
       if (chart.columns && chart.columns.length && chart.rows && chart.rows.length) {
@@ -1318,7 +1326,6 @@
       }
       if (chart.note) html += '<p style="margin-top:12px">' + nl2br(chart.note) + '</p>';
       openModal(el('div', { html: html }), { cls: 'wide' });
-      emit('size_chart_open', { chart: key });
     } }));
 
     // "¿Qué talle soy?": calcula el talle con las medidas de la tabla y lo elige en el producto

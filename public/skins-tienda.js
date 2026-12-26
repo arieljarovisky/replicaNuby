@@ -73,10 +73,75 @@
     return [{ t: 'Todo', url: hit.url, on: hit.p === p }].concat(hit.subs.map(function (s) { return { t: s.t, url: s.url, on: s.p === p }; }));
   };
 
+  /* ---------- guías de talles ---------- */
+  // Las medidas salen del panel: de la tabla si está cargada y, si no, de las que usa "¿Qué talle soy?".
+  // Acá va lo que el panel no tiene: título, cómo medir, columnas extra y consejos.
+  // img: final del nombre de la imagen vieja que esta guía reemplaza. Si en el panel se carga otra imagen, se muestra esa.
+  var CINT = 'La parte más angosta.', CAD = 'La parte más ancha.', BUS = 'La parte de mayor volumen.', MAYOR = 'Si tus medidas dan talles distintos, elegí el mayor.';
+  var EQ = { P: '36-38', M: '40-42', G: '44-46', GG: '48-50', XG: '52-54', XXG: '56-58' };
+  NB.GUIAS = {
+    compresion: { t: 'Fajas y bermudas modeladoras', img: '898e2ccf', fig: 'mujer', how: { waist: CINT, hip: CAD }, main: 'hip', extra: { t: 'Equivale a', v: EQ },
+      tips: ['La cadera es la medida más importante.', 'Las fajas tienen mayor compresión y pueden sentirse más ajustadas al principio.', 'Si estás entre dos talles, te recomendamos el mayor.'] },
+    bombachas: { t: 'Bombachas', img: '7bc6f02b', fig: 'mujer', how: { waist: CINT, hip: CAD }, main: 'hip', extra: { t: 'Equivale a', v: EQ },
+      tips: ['La cadera es la medida más importante.', 'Ejemplo: si tu cintura es M y tu cadera es G, elegí G.'] },
+    corpinos: { t: 'Corpiños', fig: 'mujer', how: { bust: BUS + ' Sin apretar y sin corpiño con relleno.' }, main: 'bust', tips: ['Si estás entre dos talles, elegí el mayor.'] },
+    'tops-mujer': { t: 'Tops, remeras y blusas', fig: 'mujer', how: { bust: BUS, waist: CINT }, tips: [MAYOR] },
+    'calzas-bermudas': { t: 'Calzas, bermudas y shorts', fig: 'mujer', how: { waist: CINT, hip: CAD }, main: 'hip', tips: ['Si tus medidas dan talles distintos, elegí el de la cadera o el mayor.'] },
+    'pijama-mujer': { t: 'Pijamas de mujer', img: '52fe83da', fig: 'mujer', how: { bust: BUS, waist: CINT, hip: CAD }, extra: { t: 'Pantalón', v: EQ }, tips: [MAYOR] },
+    'pijama-hombre': { t: 'Pijamas de hombre', img: 'd32d6a2c', fig: 'hombre', how: { chest: 'La parte más ancha del pecho.', waist: 'El contorno de la cintura.', hip: CAD }, tips: [MAYOR] },
+    boxers: { t: 'Ropa interior de hombre', img: '6af43786', fig: 'hombre', how: { waist: 'A la altura del ombligo.' }, main: 'waist', extra: { t: 'Equivale a', v: { P: '38-40', M: '42-44', G: '46-48', GG: '50-52', XG: '54-56', XXG: '58-60' } },
+      tips: ['La ropa interior masculina tiene gran elasticidad.', 'Si estás entre dos talles, podés elegir el mayor para más comodidad.'] },
+    medias: { t: 'Medias', img: 'df5c3652', fig: 'pie', how: { shoe: 'Usá tu número de siempre. Si dudás, medí el largo del pie, del talón a la punta.' }, main: 'shoe', extra: { t: 'Largo del pie', u: 'cm', v: { P: '21 a 23', M: '23 a 25', G: '25 a 27', GG: '27 a 29' } },
+      tips: ['Si estás entre dos talles, elegí el mayor.', 'El ajuste puede variar según el modelo (deportivas, casuales, compresión).'] }
+  };
+  var FIG = {
+    mujer: { d: 'M52 6v13c0 6-9 8-19 11-7 2-8 7-6 13l8 13c2 11 10 24 10 35 0 13-17 25-17 43 0 18 5 34 6 52h23l3-40 3 40h23c1-18 6-34 6-52 0-18-17-30-17-43 0-11 8-24 10-35l8-13c2-6 1-11-6-13-10-3-19-5-19-11V6', y: { bust: [57, 35, 85], waist: [92, 45, 75], hip: [133, 28, 92] } },
+    hombre: { d: 'M50 6v13c0 6-11 8-22 11-8 2-9 8-7 14l9 15c0 13 7 24 8 37 0 13-5 22-5 36l3 54h21l3-42 3 42h21l3-54c0-14-5-23-5-36 1-13 8-24 8-37l9-15c2-6 1-12-7-14-11-3-22-5-22-11V6', y: { chest: [58, 30, 90], waist: [96, 38, 82], hip: [131, 33, 87] } },
+    pie: { d: 'M50 180c-15 0-20-12-18-27 2-17 6-26 3-43-3-18-9-30-7-49C30 38 42 20 58 17c15-2 26 10 27 28 1 21-10 41-14 62-3 16 2 28 0 46-2 17-8 27-21 27z' }
+  };
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function figura(fig, keys) {
+    var F = FIG[fig], n = function (y, i) { return '<circle cx="110" cy="' + y + '" r="9.5" fill="#121212"/><text x="110" y="' + (y + 4) + '" text-anchor="middle" font-size="12" font-weight="600" fill="#fff">' + (i + 1) + '</text>'; };
+    var marks = fig === 'pie' ? '<path d="M98 17h12M98 180h12M104 17v163" stroke="#121212" stroke-width="1.6" fill="none"/>' : keys.map(function (k, i) {
+      var m = F.y[k]; if (!m) return '';
+      return '<path d="M' + m[1] + ' ' + m[0] + 'q' + (m[2] - m[1]) / 2 + ' 9 ' + (m[2] - m[1]) + ' 0" stroke="#121212" stroke-width="2.2" fill="none"/><path d="M' + (m[2] + 3) + ' ' + m[0] + 'H100" stroke="#121212" stroke-width="1" stroke-dasharray="2 3"/>' + n(m[0], i);
+    }).join('');
+    return '<svg viewBox="16 0 106 192" aria-hidden="true"><path d="' + F.d + '" fill="#e9e9ee" stroke="#8a8a90" stroke-width="1.2" stroke-linejoin="round"/>' + marks + '</svg>';
+  }
+  // Tabla lista para dibujar: [{t, u, main}] y filas. null si no hay datos o si el panel tiene otra imagen
+  NB.guideTable = function (key, chart) {
+    var g = Object.prototype.hasOwnProperty.call(NB.GUIAS, key) ? NB.GUIAS[key] : null, fit = chart.fit, own = chart.columns && chart.columns.length && chart.rows && chart.rows.length;
+    if (chart.image && !(g && g.img && String(chart.image).indexOf(g.img) > -1)) return null;
+    if (own) return {
+      cols: chart.columns.map(function (c) { var m = /^(.*?)\s*\(([^)]*)\)$/.exec(c), t = m ? m[1] : c; return { t: t, u: m ? m[2] : '', main: !!(g && g.main && fit && (fit.measures || []).some(function (x) { return x.k === g.main && x.l === t; })) }; }),
+      rows: chart.rows
+    };
+    if (!g || !fit || !fit.sizes || !fit.measures) return null;
+    var cols = [{ t: 'Talle', u: '' }].concat(fit.measures.map(function (m) { return { t: m.k === 'shoe' ? 'Calzado' : m.k === 'chest' ? 'Pecho' : m.l, u: m.unit == null ? 'cm' : m.unit, main: m.k === g.main }; }));
+    if (g.extra) cols.push({ t: g.extra.t, u: g.extra.u || '' });
+    return { cols: cols, rows: fit.sizes.map(function (z) {
+      var r = [z.s].concat(fit.measures.map(function (m) { var x = z.r[m.k]; return x ? x[0] + ' a ' + x[1] : ''; }));
+      if (g.extra) r.push(g.extra.v[String(z.s).split('/')[0].trim()] || '');
+      return r;
+    }) };
+  };
+  NB.guideHTML = function (key, chart, calc) {
+    var T = NB.guideTable(key, chart); if (!T) return '';
+    var g = NB.GUIAS[key] || {}, fit = chart.fit, ms = fit && fit.measures || [], how = g.how || {}, keys = ms.map(function (m) { return m.k; }).filter(function (k) { return how[k]; });
+    var name = {}; ms.forEach(function (m) { name[m.k] = m.k === 'chest' ? 'Pecho' : m.l; });
+    return '<h3>' + esc(g.t || chart.title || 'Tabla de talles') + '</h3>' +
+      (keys.length ? '<div class="nb-g-how">' + figura(g.fig, keys) + '<div><h4>Cómo medir</h4><ol' + (g.fig === 'pie' ? ' class="u"' : '') + '>' + keys.map(function (k) { return '<li><b>' + esc(name[k]) + '</b>' + esc(how[k]) + '</li>'; }).join('') + '</ol>' + (g.fig === 'pie' ? '' : '<p>Usá un centímetro de costura, sin apretar.</p>') + '</div></div>' : '') +
+      '<div class="nb-g-t"><table><thead><tr>' + T.cols.map(function (c) { return '<th scope="col"' + (c.main ? ' class="m"' : '') + '>' + esc(c.t) + (c.u ? ' <small>' + esc(c.u) + '</small>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      T.rows.map(function (r) { return '<tr>' + r.map(function (v, i) { var m = T.cols[i] && T.cols[i].main ? ' class="m"' : ''; return i ? '<td' + m + '>' + esc(v) + '</td>' : '<th scope="row">' + esc(v) + '</th>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
+      (g.tips ? '<ul>' + g.tips.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : chart.note ? '<p>' + esc(chart.note).replace(/\n/g, '<br>') + '</p>' : '') +
+      (calc && fit && ms.length ? '<button type="button" class="tw-btn nb-g-calc">Calcular mi talle</button>' : '') +
+      '<p class="f">Guía orientativa: la moldería y la elasticidad pueden variar entre artículos.</p>';
+  };
+
   /* ---------- estilos ---------- */
   NB.cssTienda = function () {
     var T = 'html.nb-tienda ', H = 'html.nb-home ', K = 'html.nb-cat ', O = 'html.nb-otra ', D = '@media (min-width:768px){', M = '@media (max-width:767px){', P = T + '.js-item-product:not(.js-quickshop-container) ';
-    var W = T + ':is(.tw-fs,.tw-sticky,.tw-launch,.tw-wa,.tw-toast,.tw-cd,.tw-ov,.tw-drawer,.tw-live,.tw-stock,.tw-wch,.tw-up)', V = T + '.tw-modal:not(.reel)';
+    var W = T + ':is(.tw-fs,.tw-sticky,.tw-launch,.tw-wa,.tw-toast,.tw-cd,.tw-ov,.tw-drawer,.tw-live,.tw-stock,.tw-wch,.tw-up)', V = T + '.tw-modal:not(.reel)', G = T + '.nb-guia ';
     var Q = T + '#modal-cart', Z = T + '#quickshop-modal', L = T + ':is(.js-product-table,.swiper-wrapper:has(>.js-item-product))', J = '.js-item-product:not(.js-quickshop-container)', ff = 'font-family:Barlow,Arial,sans-serif!important';
     return [
       'html.nb-tienda,' + T + 'body{background:#fff!important}',
@@ -103,6 +168,13 @@
       T + '.tw-stars{color:#121212}' + T + '.tw-rv-bar i{height:4px;border-radius:0}' + T + '.tw-rv-bar i span{background:#121212}',
       T + '.tw-bd-ship{border-radius:4px;margin-left:0;font-size:12px;font-weight:600}' + T + '.tw-bd-tag{margin-right:6px}' + T + '.tw-wish-fab{border:1px solid #dcdce2;box-shadow:none}' + T + '.free-shipping-message svg{color:#121212!important;fill:#121212!important}',
       V + ':has(.tw-scratch){padding-top:68px}' + 'html.nb-ficha.nb-tienda .tw-wa-tip{display:none}', // en la ficha el cartelito tapaba el botón de compra
+      /* guía de talles */
+      V + '.wide h3:first-child{padding:0 52px 0 0}' + G + 'h3{margin:0 0 20px!important;line-height:1.2}' + G + '.nb-g-how{display:flex;gap:28px;align-items:center;background:#f3f2f2;padding:20px 24px;margin:0 0 20px}' + G + '.nb-g-how svg{flex:none;width:116px;height:auto}',
+      G + 'h4{margin:0 0 12px;font-size:17px!important;font-weight:600!important;color:#121212}' + G + 'ol{list-style:none;margin:0;padding:0;counter-reset:g}' + G + 'ol li{position:relative;counter-increment:g;padding:0 0 0 34px;margin:0 0 12px;font-size:16px;line-height:1.4;color:#555}' + G + 'ol li b{display:block;font-weight:600;color:#121212}',
+      G + 'ol li:before{content:counter(g);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:#121212;color:#fff;font-size:14px;font-weight:600;line-height:22px;text-align:center}' + G + 'ol.u li{padding:0}' + G + 'ol.u li:before{display:none}' + G + '.nb-g-how p{margin:0;font-size:15px}',
+      G + '.nb-g-t{overflow-x:auto}' + G + 'table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;color:#121212}' + G + ':is(th,td){padding:13px 8px;text-align:left;font-size:16px;font-weight:400;border-bottom:1px solid #dcdce2;white-space:nowrap}' + G + 'thead th{padding:8px;font-size:15px;font-weight:500;color:#555;border-bottom:1px solid #121212;vertical-align:bottom}' + G + 'thead small{font-size:13px;font-weight:400}',
+      G + 'tbody th{font-size:17px;font-weight:700}' + G + 'td.m{font-weight:700}' + G + 'thead th.m{color:#121212;font-weight:700}' + G + ':is(th,td):first-child{padding-left:0}' + G + 'ul{margin:18px 0 0;padding:0 0 0 18px;font-size:16px;line-height:1.45;color:#121212}' + G + 'ul li{margin:0 0 6px;list-style:disc}' + G + '.nb-g-calc{width:100%;min-height:52px;margin:18px 0 0}' + G + 'p.f{margin:14px 0 0;font-size:14px}',
+      M + G + '.nb-g-how{gap:16px;padding:16px}' + G + '.nb-g-how svg{width:92px}' + G + 'ol li{font-size:15px}' + G + ':is(th,td){padding:12px 5px;font-size:15px}' + G + 'thead th{padding:8px 5px;font-size:14px}' + G + 'thead small{display:block}}',
       /* encabezado */
       T + '.nav-desktop-container{display:none!important}',
       T + '.js-head-main{border-bottom:1px solid #dcdce2}',

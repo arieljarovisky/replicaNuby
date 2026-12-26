@@ -106,3 +106,16 @@ test('help: guía a la vista, y Ayuda con preguntas frecuentes primero y contact
   assert.ok(ay.subs.some((x) => /contacto/.test(x.url)));
   assert.equal(new Set(ay.subs.map((x) => x.url)).size, ay.subs.length);
 });
+test('guías: usan las medidas de la calculadora y respetan lo cargado en el panel', () => {
+  const fit = { measures: [{ k: 'waist', l: 'Cintura' }, { k: 'hip', l: 'Cadera' }], sizes: [{ s: 'P', r: { waist: [60, 67], hip: [84, 89] } }, { s: 'GG / EG', r: { waist: [84, 91], hip: [106, 113] } }] };
+  const t = S.guideTable('compresion', { fit, image: 'https://x/a-898e2ccf.png', rows: [], columns: [] });
+  assert.deepEqual(t.cols.map((c) => c.t), ['Talle', 'Cintura', 'Cadera', 'Equivale a']);
+  assert.deepEqual(t.rows, [['P', '60 a 67', '84 a 89', '36-38'], ['GG / EG', '84 a 91', '106 a 113', '48-50']]);
+  // otra imagen cargada en el panel, o una tabla sin datos: queda como siempre
+  assert.equal(S.guideHTML('compresion', { fit, image: 'https://x/nueva.png' }, true), '');
+  assert.equal(S.guideHTML('otra', { title: 'X' }, true), '');
+  // tabla escrita en el panel
+  const own = S.guideTable('corpinos', { fit: { measures: [{ k: 'bust', l: 'Busto' }], sizes: [] }, columns: ['Talle', 'Busto (cm)'], rows: [['P', '1 a 2']] });
+  assert.deepEqual(own.cols[1], { t: 'Busto', u: 'cm', main: true });
+  assert.ok(!S.guideHTML('otra', { title: '<b>', columns: ['T'], rows: [['<img>']] }, false).match(/<img|<h3><b>/));
+});
