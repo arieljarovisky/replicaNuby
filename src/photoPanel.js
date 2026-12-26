@@ -24,11 +24,11 @@ function coverOf(store, pid, images, base) {
 function colorsOf(product, cover) {
   const at = (product.attributes || []).findIndex((a) => /^colou?r(es)?$/i.test(tnDefault.pickLang(a).trim()));
   if (at < 0) return [];
-  const m = new Map();
+  const m = new Map(), first = product.images && product.images[0] ? product.images.slice().sort(byPos)[0].id : null;
   (product.variants || []).forEach((v) => {
     const name = tnDefault.pickLang((v.values || [])[at]); if (!name) return;
     const c = m.get(name) || { name, images: [], variants: [], stock: 0, unlimited: false };
-    c.variants.push(v.id); c.images.push(v.image_id || null);
+    c.variants.push(v.id); c.images.push(v.image_id || first); // sin foto elegida, la tienda muestra la primera
     if (v.stock == null) c.unlimited = true; else c.stock += Math.max(0, Number(v.stock) || 0);
     m.set(name, c);
   });

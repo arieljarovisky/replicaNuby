@@ -90,3 +90,8 @@ test('la tienda usa la portada elegida', () => {
   assert.equal(coverOf({ config: {} }, id, [], BASE).kind, 'app');
   assert.equal(stem('https://a/x-1-abc-1024-1024.webp?x'), 'x-1-abc');
 });
+test('un talle sin foto elegida cuenta como la primera, que es la que muestra la tienda', async () => {
+  const w = world(); w.p.variants[1].image_id = null;
+  const c = (await w.go({ op: 'cover', ...UP })).colors.find((x) => x.name === 'Negro');
+  assert.equal(c.mixed, false); assert.equal(c.imageId, 1);
+});
