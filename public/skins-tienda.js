@@ -55,6 +55,8 @@
     var extra = kids(nav, 'li').map(link).filter(function (l) { return l && l.p !== '/' && l.p !== '/productos'; });
     return { main: main, more: more, extra: extra, groups: groups };
   };
+  // Reserva de turnos del showroom (sitio aparte)
+  var TURNOS = NB.turnos = 'https://turnos.lupo.ar/';
   // Páginas de información del menú del tema: la guía a la vista y el resto dentro de Ayuda
   NB.help = function (menu) {
     var ex = menu.extra.slice(), has = function (re) { return ex.some(function (e) { return re.test(e.p); }); };
@@ -63,6 +65,7 @@
     var first = function (re) { return function (x, y) { return re.test(y.p) - re.test(x.p); }; };
     ex.sort(first(/guia-de-fajas/)).sort(first(/preguntas/));
     var guia = ex.filter(function (e) { return /guia-de-fajas/.test(e.p); })[0], faq = ex[0];
+    ex.splice(1, 0, { t: 'Turnos showroom', url: TURNOS, p: TURNOS });
     return (guia ? [{ t: guia.t, url: guia.url, cls: 'gf' }] : []).concat([{ t: 'Ayuda', url: faq.url, subs: ex }]);
   };
   // Botones de arriba de la categoría: las categorías hermanas de la que se está viendo
@@ -331,7 +334,7 @@
       T + '.lupo-footer{display:none!important}' + T + '.nb-foot{border-top:4px solid #121212;background:#fff;color:#121212;padding:48px 40px 32px;margin-top:80px;font-size:16px;line-height:1.4}html.nb-cat .nb-foot,html.nb-otra .nb-foot{margin-top:0}',
       T + '.nb-foot .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px}' + T + '.nb-foot h3{font-size:16px!important;font-weight:700!important;margin:0 0 8px!important;color:#121212!important}' + T + '.nb-foot .g a{display:block;padding:7px 0}' + T + '.nb-foot a{color:#121212;text-decoration:none}' + T + '.nb-foot a:hover{text-decoration:underline;text-underline-offset:3px}' + T + '.nb-foot p{margin:6px 0 0;font-size:16px}',
       T + '.nb-foot .pay{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:36px}' + T + '.nb-foot .pay img{height:25px;width:auto}' + T + '.nb-foot .l{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:24px;font-size:14px;color:#555}' + T + '.nb-foot .l a{color:#555;text-decoration:underline;text-underline-offset:3px;padding:6px 0}' + T + '.nb-foot .l span{padding:6px 0}',
-      T + '.nb-foot .g .soc{display:flex;gap:4px;margin:8px 0 0 -10px}' + T + '.nb-foot .g .soc a{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0}' + T + '.nb-foot .soc svg{display:block;width:24px;height:24px}' + T + '.nb-foot .soc a:hover{opacity:.6}',
+      T + '.nb-foot .g a.tu{font-weight:600;text-decoration:underline;text-underline-offset:3px}.lg-show-btn.nb-turno{margin:0 12px 10px 0}.lg-show-btn.nb-turno2{background:#fff!important;color:#121212!important;border:1px solid #121212!important}.nb-foot .g .soc{display:flex;gap:4px;margin:8px 0 0 -10px}' + T + '.nb-foot .g .soc a{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0}' + T + '.nb-foot .soc svg{display:block;width:24px;height:24px}' + T + '.nb-foot .soc a:hover{opacity:.6}',
       M + T + '.nb-foot{padding:36px 20px 28px;margin-top:52px}' + T + '.nb-foot .g{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px}' + T + '.nb-foot .g>:last-child{grid-column:1/-1}}',
       '@media (prefers-reduced-motion:reduce){' + T + '.nb-sub{transition:none}}'
     ].join('\n');
@@ -418,6 +421,7 @@
       });
       l1.appendChild(X.el('hr', {}));
       menu.extra.forEach(function (g) { l1.appendChild(a(g.t, g.url, { 'class': 'it sm' })); });
+      l1.appendChild(a('Turnos showroom', TURNOS, { 'class': 'it sm' }));
       m.appendChild(l1); m.appendChild(l2);
       var reset = function (e) { if (e.target.closest && e.target.closest('.js-modal-open-private[data-target="#nav-hamburger"]')) go(1); };
       document.addEventListener('click', reset, true); undo.push(function () { document.removeEventListener('click', reset, true); });
@@ -549,11 +553,20 @@
   }
   // Horario del showroom: 10 a 17 h. Los textos de Tiendanube (pie, Locales) todavía dicen 9 a 16
   NB.hours = function (t) { return t.replace(/\b9 a 16(?= ?h)/g, '10 a 17'); };
+  // Locales y Guía de fajas: en la tarjeta, el globo y la sección del showroom, reservar online primero y el WhatsApp como segunda opción
+  NB.turnoBtn = function (main) {
+    [].slice.call(main.querySelectorAll('a.lloc-btn-primario,a.lg-show-btn')).forEach(function (w) {
+      if (!/agendar/i.test(w.textContent) || w.parentNode.querySelector('.nb-turno')) return;
+      var b = w.cloneNode(false); b.classList.add('nb-turno'); b.setAttribute('href', TURNOS); b.textContent = 'Reservar turno';
+      w.classList.remove('lloc-btn-primario'); w.classList.add('nb-turno2'); w.parentNode.insertBefore(b, w);
+    });
+  };
   function showroom(undo) {
     var main = X.$('main'); if (!main || !/^\/(locales|guia-de-fajas)(\/|$)/.test(location.pathname)) return;
     var fix = function () {
       var w = document.createTreeWalker(main, 4), n, t;
       while ((n = w.nextNode())) { t = NB.hours(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; }
+      NB.turnoBtn(main);
     };
     fix();
     // La lista y el globo del mapa se vuelven a dibujar al filtrar
@@ -569,6 +582,7 @@
     var contact = [];
     if (mail) contact.push(a(mail.getAttribute('href').replace(/^mailto:/, '').split('?')[0], mail.getAttribute('href')));
     if (map) { var mt = map.textContent.replace(/\s+/g, ' ').replace(/^\s*Showroom\s*/i, '').replace(/ (?=Villa Crespo)/, ', ').replace(/ (?=Lunes a )/, '. ').trim(); contact.push(a('Showroom: ' + NB.hours(mt), map.getAttribute('href'))); }
+    contact.push(a('Reservá tu turno', TURNOS, { 'class': 'tu' }));
     contact.push(redes(wa && wa.getAttribute('href')));
     var f = X.el('div', { 'class': 'nb-foot', role: 'contentinfo' });
     f.appendChild(X.el('div', { 'class': 'g' }, [

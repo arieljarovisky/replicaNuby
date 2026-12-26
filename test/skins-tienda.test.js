@@ -141,3 +141,10 @@ test('horario del showroom: 10 a 17 h', () => {
   assert.equal(S.hours('Lunes a viernes de 10 a 17 h'), 'Lunes a viernes de 10 a 17 h');
   assert.equal(S.hours('talles 9 a 16'), 'talles 9 a 16');
 });
+test('turnos: botón en la tarjeta del showroom, una sola vez y no en los otros locales', () => {
+  const d = new JSDOM('<main><div><a class="lloc-btn lloc-btn-primario" href="https://wa.me/1" target="_blank">Agendar por WhatsApp</a></div><div><a class="lloc-btn lloc-btn-primario" href="https://wa.me/2">WhatsApp</a></div></main>').window.document;
+  S.turnoBtn(d.querySelector('main')); S.turnoBtn(d.querySelector('main'));
+  assert.deepEqual([...d.querySelectorAll('a')].map((x) => x.textContent), ['Reservar turno', 'Agendar por WhatsApp', 'WhatsApp']);
+  assert.equal(d.querySelector('.nb-turno').href, 'https://turnos.lupo.ar/');
+  assert.equal(d.querySelectorAll('.lloc-btn-primario').length, 2);
+});
