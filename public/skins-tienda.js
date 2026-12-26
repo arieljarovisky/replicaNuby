@@ -427,7 +427,7 @@
     // El encabezado fijo va debajo de la barra de entrega, no tapado por ella
     var db = function () { var n = X.$('.tw-db'); document.documentElement.style.setProperty('--nb-db', (n ? n.offsetHeight : 0) + 'px'); };
     [0, 800, 3000].forEach(function (ms) { setTimeout(db, ms); }); addEventListener('resize', db);
-    footer(menu, undo);
+    showroom(undo); footer(menu, undo);
     return menu;
   };
   // Foto cuadrada de producto suelto (packs, medias) que el formato vertical cortaría a los costados.
@@ -547,6 +547,18 @@
       return X.el('a', { href: r[1], target: '_blank', rel: 'noopener', 'aria-label': r[0] + ' de Lupo Argentina', html: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + r[2] + '"/></svg>' });
     }));
   }
+  // Horario del showroom: 10 a 17 h. Los textos de Tiendanube (pie, Locales) todavía dicen 9 a 16
+  NB.hours = function (t) { return t.replace(/\b9 a 16(?= ?h)/g, '10 a 17'); };
+  function showroom(undo) {
+    var main = X.$('main'); if (!main || !/^\/(locales|guia-de-fajas)(\/|$)/.test(location.pathname)) return;
+    var fix = function () {
+      var w = document.createTreeWalker(main, 4), n, t;
+      while ((n = w.nextNode())) { t = NB.hours(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; }
+    };
+    fix();
+    // La lista y el globo del mapa se vuelven a dibujar al filtrar
+    var o = new MutationObserver(fix); o.observe(main, { childList: true, subtree: true }); undo.push(function () { o.disconnect(); });
+  }
   function footer(menu, undo) {
     var old = X.$('.lupo-footer'); if (!old) return; // sin el pie de la tienda no se sabe dónde va: queda como está
     var col = function (t, kids) { return X.el('div', {}, [X.el('h3', { text: t })].concat(kids)); };
@@ -556,7 +568,7 @@
     var wa = pick(/wa\.me|whatsapp/), mail = pick(/^mailto:/), map = pick(/maps/);
     var contact = [];
     if (mail) contact.push(a(mail.getAttribute('href').replace(/^mailto:/, '').split('?')[0], mail.getAttribute('href')));
-    if (map) { var mt = map.textContent.replace(/\s+/g, ' ').replace(/^\s*Showroom\s*/i, '').replace(/ (?=Villa Crespo)/, ', ').replace(/ (?=Lunes a )/, '. ').trim(); contact.push(a('Showroom: ' + mt, map.getAttribute('href'))); }
+    if (map) { var mt = map.textContent.replace(/\s+/g, ' ').replace(/^\s*Showroom\s*/i, '').replace(/ (?=Villa Crespo)/, ', ').replace(/ (?=Lunes a )/, '. ').trim(); contact.push(a('Showroom: ' + NB.hours(mt), map.getAttribute('href'))); }
     contact.push(redes(wa && wa.getAttribute('href')));
     var f = X.el('div', { 'class': 'nb-foot', role: 'contentinfo' });
     f.appendChild(X.el('div', { 'class': 'g' }, [

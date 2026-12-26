@@ -136,3 +136,8 @@ test('pie: redes con la cuenta de Lupo Argentina y su ícono', () => {
   assert.deepEqual(S.REDES.map((r) => r[1]), ['https://www.instagram.com/lupoargentina/', 'https://www.facebook.com/lupoargentina/', 'https://www.tiktok.com/@lupoargentina']);
   S.REDES.forEach((r) => assert.match(r[2], /^[Mm][\d.]/));
 });
+test('horario del showroom: 10 a 17 h', () => {
+  assert.equal(S.hours('Lunes a viernes de 9 a 16 h, solo con cita previa'), 'Lunes a viernes de 10 a 17 h, solo con cita previa');
+  assert.equal(S.hours('Lunes a viernes de 10 a 17 h'), 'Lunes a viernes de 10 a 17 h');
+  assert.equal(S.hours('talles 9 a 16'), 'talles 9 a 16');
+});
