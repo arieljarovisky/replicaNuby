@@ -2063,6 +2063,7 @@
   // Diseño nuevo de la ficha: decide qué versión ve esta persona. "Solo yo" ve siempre la nueva y no cuenta en la prueba.
   var SKIN = false;
   var SKIN_TOOLS = {
+    modal: openModal,
     C: C, api: SERVER ? SERVER.api : '', $: $, $$: $$, el: el, emit: function (n, d) { emit(n, d); }, form: function () { return mainForm(); }, button: function () { return mainAddToCart(); }, productId: function () { return productId(); },
     headerBottom: function () { var h = $('.js-head-main'), d = $('.tw-db'); return document.documentElement.classList.contains('nb-tienda') && h ? h.offsetHeight + (d ? d.offsetHeight : 0) : stuckHeader(); },
     barsHeight: function () { var h = 0; $$('.tw-fs.bottom, .tw-sticky.on').forEach(function (e) { var r = e.getBoundingClientRect(); if (r.height && getComputedStyle(e).display !== 'none') h = Math.max(h, innerHeight - r.top); }); return h; }

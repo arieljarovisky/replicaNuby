@@ -121,11 +121,15 @@
       D + F + '.js-product-images{position:static!important}' + F + '.js-product-slider{overflow:visible!important}',
       F + '.js-product-slider>.swiper-wrapper{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;transform:none!important;height:auto!important}',
       F + '.js-product-slider .swiper-slide{width:auto!important;margin:0!important;order:2}' + F + '.js-product-slider .swiper-slide.nb-main{order:1;grid-column:1/-1}',
-      F + '.js-product-slider .swiper-slide:not(.nb-main) .product-slide-link,' + F + '.nb-vid{padding-bottom:117%!important}',
+      F + '.js-product-slider .swiper-slide:not(.nb-main) .product-slide-link{padding-bottom:117%!important}',
+      // Los videos son verticales (reel): se ven enteros, a media columna, nunca estirados a todo el ancho
+      F + '.nb-vid{padding-bottom:177.78%!important}' + F + '.js-product-slider .swiper-slide.nb-solo{grid-column:1/-1}' + F + '.nb-solo .nb-vid{width:min(50%,380px);padding-bottom:min(88.89%,675.6px)!important;margin:0 auto}',
+      F + '.js-product-slider .swiper-slide.nb-pair .product-slide-link{height:100%!important;padding-bottom:0!important}' + F + '.js-product-slider .swiper-slide.nb-pair.nb-ent .product-slide-link img{object-fit:contain!important}',
       F + '.js-product-slider .swiper-slide:not(.nb-main) .product-slide-link img{object-fit:cover!important;width:100%!important;height:100%!important;max-width:none!important}',
-      F + '.js-product-slider .swiper-slide.nb-odd{grid-column:1/-1}' + F + '.js-product-slider .swiper-slide.nb-odd .product-slide-link,' + F + '.nb-odd .nb-vid{padding-bottom:100%!important}',
+      F + '.js-product-slider .swiper-slide.nb-odd{grid-column:1/-1}' + F + '.js-product-slider .swiper-slide.nb-odd .product-slide-link{padding-bottom:100%!important}',
       F + '.js-product-slider-pagination{display:none!important}' + F + '.js-product-info{position:sticky;top:var(--nb-top,24px)}}', F + '.js-product-info{gap:0!important;row-gap:0!important}',
-      M + F + '.nb-vid{padding-bottom:100%}' + F + '.js-product-slider{overflow:hidden}}',
+      '.nb-reel{width:min(94vw,49.5vh);max-height:none!important}.nb-reel video{display:block}',
+      M + F + '.js-product-slider .swiper-slide:has(.nb-vid){height:auto!important;align-self:stretch}' + F + '.nb-vid{height:100%;min-height:86vw}' + F + '.js-product-slider{overflow:hidden}}',
       /* datos y precio */
       F + '.breadcrumbs{font-size:14px;color:#555}' + F + '.product-sold-count{font-size:15px;color:#555;opacity:1}',
       F + '.product-name{font-size:32px!important;line-height:1.18!important;font-weight:600!important;color:#121212;margin:4px 0 8px!important;letter-spacing:0}',
@@ -285,16 +289,25 @@
     var pc = face && now && NB.face(X.productId(), X.api || '', now), pd = face && NB.face(X.productId(), X.api || ''), pf = pc || pd, fi = face && face.querySelector('img');
     if (fi && pf && fi.getAttribute('src') !== pf.src) { fi.srcset = pf.srcset; fi.src = pf.src; }
     var m = face && (pc || firstPick === null || now === firstPick) ? face : v && v.image && list.filter(function (s) { return s.getAttribute('data-image') === String(v.image); })[0] || list[0];
-    list.forEach(function (s) { s.classList.toggle('nb-main', s === m); s.classList.remove('nb-odd'); });
+    list.forEach(function (s) { s.classList.toggle('nb-main', s === m); s.classList.remove('nb-odd', 'nb-pair', 'nb-solo', 'nb-ent'); });
     // La grande ocupa media pantalla: que el navegador no elija la versión chica
     var mi = m && m.querySelector('img'); if (mi && matchMedia(DESK).matches) mi.sizes = '960px';
-    var rest = list.filter(function (s) { return s !== m; });
+    var vid = list.filter(function (s) { return s.querySelector('.nb-vid'); })[0];
+    var rest = list.filter(function (s) { return s !== m && s !== vid; });
     // Con muchas fotos (una por color) la grilla muestra la principal y 4 más, y el resto con un botón
     var cut = rest.length > 6 && !allPhotos;
     rest.forEach(function (s, i) { s.classList.toggle('nb-more', cut && i > 3); });
     if (cut) rest = rest.slice(0, 4);
-    if (moreBtn) { moreBtn.textContent = 'Ver las ' + list.length + ' fotos'; moreBtn.classList.toggle('nb-hide', !cut); }
-    if (rest.length % 2) rest[rest.length - 1].classList.add('nb-odd'); // sin huecos en la última fila
+    if (moreBtn) { moreBtn.textContent = 'Ver las ' + (list.length - (vid ? 1 : 0)) + ' fotos'; moreBtn.classList.toggle('nb-hide', !cut); }
+    var last = rest.length % 2 ? rest[rest.length - 1] : null; // sin huecos en la última fila
+    if (vid) { vid.classList.add(last ? 'nb-pair' : 'nb-solo'); if (last) pair(last); } else if (last) last.classList.add('nb-odd');
+  }
+  // Foto al lado del video: las cuadradas de fondo blanco se ven enteras; las verticales llenan el alto
+  function pair(s) {
+    s.classList.add('nb-pair');
+    var i = s.querySelector('img'); if (!i) return;
+    var f = function () { if (s.classList.contains('nb-pair')) s.classList.toggle('nb-ent', i.naturalWidth > i.naturalHeight * .8); };
+    if (i.naturalWidth > 1) f(); i.addEventListener('load', f, { once: true });
   }
   function gallery(undo) {
     var sl = X.$('.js-product-slider'), wrap = sl && sl.querySelector('.swiper-wrapper'); if (!wrap) return;
@@ -311,7 +324,10 @@
       b.addEventListener('click', function () {
         var v = X.el('video', { src: it.video, controls: '', playsinline: '' });
         if (it.poster) v.poster = it.poster;
-        box.innerHTML = ''; box.appendChild(v); var p = v.play(); if (p && p.catch) p.catch(function () {});
+        // En el celular se abre a pantalla completa, como un reel
+        if (!matchMedia(DESK).matches && X.modal) X.modal(X.el('div', { 'class': 'tw-reel-full nb-reel' }, [v]), { cls: 'reel', ovCls: 'tw-ov-reel', onClose: function () { v.pause(); v.removeAttribute('src'); } });
+        else { box.innerHTML = ''; box.appendChild(v); }
+        var p = v.play(); if (p && p.catch) p.catch(function () {});
         X.emit('reel_click', { product: X.productId(), from: 'ficha' });
       });
       var s = X.el('div', { 'class': 'swiper-slide slider-slide' }, [box]);
