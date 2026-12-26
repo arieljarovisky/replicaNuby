@@ -646,6 +646,7 @@
     arrange();
     var mo = new MutationObserver(arrange); mo.observe(main, { childList: true }); undo.unshift(function () { mo.disconnect(); });
     sizesOnCards(main, undo, false);
+    NB.fitLists(X.$$('.js-products-list-swiper', main), undo, window.ResizeObserver);
   };
 
   /* ---------- talles en las tarjetas ---------- */
@@ -657,6 +658,13 @@
   NB.cardSizes = cardSizes;
   // Las tarjetas cambian de ancho: el deslizador de fotos del tema tiene que volver a medir
   function measure(scope) { X.$$('.js-product-item-slider-container-private', scope).forEach(function (n) { try { if (n.swiper) n.swiper.update(); } catch (e) {} }); }
+  // Carruseles de productos: el tema los mide una sola vez. Si el diseño ensancha la sección después, al avanzar queda un hueco al final
+  NB.fitLists = function (lists, undo, RO) {
+    var fit = function () { lists.forEach(function (n) { try { var s = n.swiper; if (s && n.clientWidth && Math.abs(n.clientWidth - s.size) > 2) s.update(); } catch (e) {} }); };
+    if (RO) { var ro = new RO(fit); lists.forEach(function (n) { ro.observe(n); }); undo.unshift(function () { ro.disconnect(); }); }
+    // Por si el tema arma el carrusel justo mientras cambia el ancho
+    [300, 1500, 4000].forEach(function (ms) { setTimeout(fit, ms); });
+  };
   function writeSizes(scope) {
     X.$$('.js-item-product', scope).forEach(function (c) {
       if (c.querySelector('.nb-sizes')) return;

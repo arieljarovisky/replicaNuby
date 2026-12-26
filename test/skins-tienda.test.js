@@ -119,3 +119,16 @@ test('guías: usan las medidas de la calculadora y respetan lo cargado en el pan
   assert.deepEqual(own.cols[1], { t: 'Busto', u: 'cm', main: true });
   assert.ok(!S.guideHTML('otra', { title: '<b>', columns: ['T'], rows: [['<img>']] }, false).match(/<img|<h3><b>/));
 });
+test('fitLists: el carrusel de productos vuelve a medir si la sección cambia de ancho', () => {
+  const doc = new JSDOM('<main><div class="js-products-list-swiper"></div></main>').window.document, n = doc.querySelector('.js-products-list-swiper');
+  let w = 1248, calls = 0, cb, off = 0; const undo = [];
+  Object.defineProperty(n, 'clientWidth', { get: () => w });
+  class RO { constructor(f) { cb = f; } observe() {} disconnect() { off++; } }
+  S.fitLists([n], undo, RO);
+  cb(); // el tema todavía no armó el carrusel: no falla
+  n.swiper = { size: 1248, update() { calls++; this.size = w; } };
+  cb(); assert.equal(calls, 0);
+  w = 1782; cb(); assert.equal(calls, 1); assert.equal(n.swiper.size, 1782);
+  cb(); assert.equal(calls, 1);
+  undo.forEach((f) => f()); assert.equal(off, 1);
+});
