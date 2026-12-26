@@ -339,6 +339,8 @@
       Z + ',' + Z + ' *{' + ff + '}' + Z + '.modal{border-radius:0!important;--qs-accent:#121212;--qs-soft:#fff;--qs-line:#e9e9ee;--qs-pill:transparent;--qs-pill-t:#121212}' + Z + ' .js-quickshop-image-padding{border-radius:0!important;background:#f3f2f2!important}' + Z + ' .quickshop-name{font-weight:500!important;font-size:24px!important;letter-spacing:0!important}' + Z + ' .quickshop-discount-container{padding:0!important;font-size:15px!important}',
       Z + ' .js-variant-button.btn-variant{border-radius:4px!important;border-color:#a5a5ab!important;height:44px!important;min-width:48px!important;font-size:15px!important}' + Z + ' .js-variant-button.btn-variant.selected{border-color:#121212!important}' + Z + ' .js-variant-button.btn-variant-color{width:44px!important;min-width:44px!important;border-radius:0!important}' + Z + ' .btn-variant-color .btn-variant-content{border-radius:0!important}' + Z + ' .product-detail-variants-group .form-label{color:#555!important;font-size:14px!important;text-transform:none!important;letter-spacing:0!important}' + Z + ' .product-detail-variants-group .form-label strong{font-size:14px!important}',
       Z + ' .quickshop-actions .js-addtocart,' + Z + ' .quickshop-actions .js-addtocart-placeholder{border-radius:0!important;background:#121212!important;border-color:#121212!important;color:#fff!important}' + Z + ' .form-quantity{border-radius:0!important}' + Z + ' .modal-close{background:#fff!important}',
+      /* compra rápida en computadora: la foto llena todo el lado izquierdo */
+      D + Z + ' .quickshop-image-container{position:relative;padding:0!important;border-right:0!important;min-height:560px;background:#f3f2f2!important}' + Z + ' .js-quickshop-image-padding{position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:none!important;padding:0!important}' + Z + ' .quickshop-image{position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;object-fit:cover!important;object-position:center top;mix-blend-mode:multiply}}',
       /* pie */
       T + '.lupo-footer{display:none!important}' + T + '.nb-foot{border-top:4px solid #121212;background:#fff;color:#121212;padding:48px 40px 32px;margin-top:80px;font-size:16px;line-height:1.4}html.nb-cat .nb-foot,html.nb-otra .nb-foot{margin-top:0}',
       T + '.nb-foot .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px}' + T + '.nb-foot h3{font-size:16px!important;font-weight:700!important;margin:0 0 8px!important;color:#121212!important}' + T + '.nb-foot .g a{display:block;padding:7px 0}' + T + '.nb-foot a{color:#121212;text-decoration:none}' + T + '.nb-foot a:hover{text-decoration:underline;text-underline-offset:3px}' + T + '.nb-foot p{margin:6px 0 0;font-size:16px}',
@@ -518,14 +520,17 @@
     function paint(im, bg) {
       var box = im.closest('.product-item-image-container');
       im.style.setProperty('object-fit', 'contain', 'important');
+      im.style.setProperty('object-position', 'center');
       // Fondo gris propio: la tarjeta toma ese color para que no se note dónde termina la foto
       if (box && Math.min(bg[0], bg[1], bg[2]) < 245) { im.style.setProperty('mix-blend-mode', 'normal', 'important'); im.style.setProperty('background', 'rgb(' + bg.join(',') + ')', 'important'); }
     }
     function look(im) {
-      if (!im || !im.classList || !im.classList.contains('product-item-image') || !im.closest('.js-item-product')) return;
-      var m = /^(https:\/\/[^ ]*mitiendanube\.com\/.+)-\d+-\d+\.webp/.exec(im.currentSrc || ''); if (!m) return;
+      if (!im || !im.classList || !(im.classList.contains('product-item-image') || im.classList.contains('quickshop-image')) || !im.closest('.js-item-product')) return;
+      var m = /^(https:\/\/[^ ]*mitiendanube\.com\/.+)-\d+-\d+\.webp/.exec(im.currentSrc || '');
+      // La compra rápida usa siempre la misma imagen: al pasar a otro producto no quedan los ajustes del anterior
+      if (!m) { if (im.nbk) { im.nbk = ''; ['object-fit', 'object-position', 'mix-blend-mode', 'background'].forEach(function (p) { im.style.removeProperty(p); }); } return; }
       var k = m[1]; if (im.nbk === k) return; im.nbk = k;
-      ['object-fit', 'mix-blend-mode', 'background'].forEach(function (p) { im.style.removeProperty(p); });
+      ['object-fit', 'object-position', 'mix-blend-mode', 'background'].forEach(function (p) { im.style.removeProperty(p); });
       if (k in done) { if (done[k]) paint(im, done[k]); return; }
       var t = new Image(); t.crossOrigin = 'anonymous';
       t.onload = function () {

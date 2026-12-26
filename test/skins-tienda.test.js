@@ -186,3 +186,11 @@ test('inicio: la foto de las listas llena la tarjeta vertical', () => {
   const css = S.cssTienda(), sel = 'html.nb-tienda .section-featured-home .js-item-product:not(.js-quickshop-container) .product-item-image-container .product-item-image{object-fit:cover!important}';
   assert.ok(css.includes(sel)); assert.ok(css.indexOf(sel) > css.indexOf('object-fit:contain!important'));
 });
+test('compra rápida: en computadora la foto llena todo el lado izquierdo', () => {
+  const css = S.cssTienda(), z = 'html.nb-tienda #quickshop-modal ';
+  const i = css.indexOf('@media (min-width:768px){' + z + '.quickshop-image-container{');
+  assert.ok(i > 0);
+  const block = css.slice(i, css.indexOf('}}', i));
+  assert.match(block, /\.quickshop-image-container\{[^}]*padding:0!important/);
+  assert.match(block, /\.quickshop-image\{[^}]*height:100%!important[^}]*object-fit:cover!important/);
+});
