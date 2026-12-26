@@ -28,7 +28,7 @@ function colorsOf(product, cover) {
   (product.variants || []).forEach((v) => {
     const name = tnDefault.pickLang((v.values || [])[at]); if (!name) return;
     const c = m.get(name) || { name, images: [], variants: [], stock: 0, unlimited: false };
-    c.variants.push(v.id); c.images.push(v.image_id || first); // sin foto elegida, la tienda muestra la primera
+    c.variants.push(v.id); c.images.push((product.images || []).some((i) => i.id === v.image_id) ? v.image_id : first); // sin foto, o con una ya borrada, la tienda muestra la primera
     if (v.stock == null) c.unlimited = true; else c.stock += Math.max(0, Number(v.stock) || 0);
     m.set(name, c);
   });
