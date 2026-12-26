@@ -158,3 +158,9 @@ test('preguntas frecuentes: asistente las 24 horas y equipo de 9 a 17', () => {
   undo.forEach((f) => f());
   assert.equal(p[1].textContent, 'Lunes a viernes de 9 a 16 h');
 });
+test('turnos: la guía nombra la web y WhatsApp, sin repetir el cambio', () => {
+  const t = S.dosVias('Agendá una cita por WhatsApp y te atendemos en nuestro showroom.');
+  assert.equal(t, 'Reservá tu turno en la web o por WhatsApp y te atendemos en nuestro showroom.');
+  assert.equal(S.dosVias(t), t);
+  assert.equal(S.dosVias('Escribinos'), 'Pedí tu turno');
+});

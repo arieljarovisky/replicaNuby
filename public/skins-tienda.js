@@ -562,11 +562,18 @@
       w.classList.remove('lloc-btn-primario'); w.classList.add('nb-turno2'); w.parentNode.insertBefore(b, w);
     });
   };
+  // El turno se pide por la web o por WhatsApp: los textos de la guía solo nombraban WhatsApp
+  var DOS = [['Agendá una cita por WhatsApp y vení', 'Reservá tu turno en la web o por WhatsApp y vení'], ['Agendá una cita por WhatsApp y te atendemos', 'Reservá tu turno en la web o por WhatsApp y te atendemos'], ['Mandanos un WhatsApp con el día y horario que te queda bien.', 'Elegí día y horario en la web, o escribinos por WhatsApp.'], ['Te respondemos con la cita confirmada.', 'Te mandamos la confirmación por WhatsApp.']];
+  NB.dosVias = function (t) {
+    if (t.trim() === 'Escribinos') return t.replace('Escribinos', 'Pedí tu turno');
+    DOS.forEach(function (d) { t = t.replace(d[0], d[1]); }); return t;
+  };
   function showroom(undo) {
     var main = X.$('main'); if (!main || !/^\/(locales|guia-de-fajas)(\/|$)/.test(location.pathname)) return;
+    var guia = /^\/guia/.test(location.pathname);
     var fix = function () {
       var w = document.createTreeWalker(main, 4), n, t;
-      while ((n = w.nextNode())) { t = NB.hours(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; }
+      while ((n = w.nextNode())) { t = NB.hours(n.nodeValue); if (guia) t = NB.dosVias(t); if (t !== n.nodeValue) n.nodeValue = t; }
       NB.turnoBtn(main);
     };
     fix();
