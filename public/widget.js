@@ -144,7 +144,7 @@
     // Diseño nuevo de toda la tienda (public/skins.js y skins-tienda.js). Publicado para todos el 25/12/2026. split: % de visitas que lo ven al publicarlo
     skinProduct: {
       enabled: true, audience: 'all', split: 100,
-      couponText: '15% OFF en tu primera compra', coupon: 'BIENVENIDOALUPO', installments: '6 cuotas sin interés', exchange: '30 días',
+      couponText: '15% OFF en tu primera compra', coupon: 'BIENVENIDOALUPO', couponMore: 'Raspá y sumá 5% más', installments: '6 cuotas sin interés', exchange: '30 días',
       // Fotos en public/home, armadas desde los originales de la sesión. pos: qué parte se ve al recortarla
       favs: [
         { t: 'Comprar fajas', url: '/damas/fajas/', img: '/static/home/fajas-1600.webp', pos: '50% 10%' },
@@ -1105,6 +1105,7 @@
         title.textContent = mode === 'coupon' ? '¡Listo! Acá está tu descuento' : '¡Ganaste ' + res.label + '!';
         sub.textContent = (noteOf(res) ? noteOf(res) + '. ' : '') + 'Usá este código al finalizar tu compra:';
         body.appendChild(codeBox(res.code));
+        if (C.skinProduct.coupon) body.appendChild(el('div', { 'class': 'tw-exp', text: 'Usalo en lugar de ' + C.skinProduct.coupon + ': va un solo cupón por compra' }));
         if (res.expires) body.appendChild(el('div', { 'class': 'tw-exp', text: 'Válido hasta el ' + new Date(res.expires).toLocaleDateString('es-AR') + ' · un solo uso' }));
       }
       body.appendChild(el('button', { 'class': 'tw-btn', type: 'button', text: 'Seguir comprando', style: 'width:100%;margin-top:8px', onclick: m.close }));
@@ -2123,6 +2124,14 @@
   var SKIN = false;
   var SKIN_TOOLS = {
     modal: openModal,
+    // Abre el raspá desde el cupón de bienvenida; null si está apagado o ya participó
+    scratch: function () {
+      if (!C.popup.enabled || store.get('pop_done')) return null;
+      return function (e) {
+        if (store.get('pop_done')) { e.currentTarget.textContent = 'Ya participaste: mirá tu email'; return; }
+        emit('launcher_click', { from: 'welcome_card' }); var l = $('.tw-launch'); if (l) l.remove(); openPopup();
+      };
+    },
     C: C, api: SERVER ? SERVER.api : '', $: $, $$: $$, el: el, emit: function (n, d) { emit(n, d); }, form: function () { return mainForm(); }, button: function () { return mainAddToCart(); }, productId: function () { return productId(); },
     headerBottom: function () { var h = $('.js-head-main'), d = $('.tw-db'); return document.documentElement.classList.contains('nb-tienda') && h ? h.offsetHeight + (d ? d.offsetHeight : 0) : stuckHeader(); },
     barsHeight: function () { var h = 0; $$('.tw-fs.bottom, .tw-sticky.on').forEach(function (e) { var r = e.getBoundingClientRect(); if (r.height && getComputedStyle(e).display !== 'none') h = Math.max(h, innerHeight - r.top); }); return h; }
