@@ -175,7 +175,7 @@
       T + '.tw-wch{text-shadow:none}' + T + '.tw-wch button{border-radius:4px;box-shadow:none;min-height:44px;font-size:15px;font-weight:600;color:#121212}',
       T + '.tw-up-c small{color:#121212}' + T + '.tw-drawer{box-shadow:none;border-left:1px solid #dcdce2}' + T + ':is(.tw-launch,.tw-wa a,.tw-toast-x,.tw-sticky .tw-btn,.tw-modal button):focus-visible{outline:3px solid #2f6fdb;outline-offset:2px}',
       T + '.tw-stars{color:#121212}' + T + '.tw-rv-bar i{height:4px;border-radius:0}' + T + '.tw-rv-bar i span{background:#121212}',
-      T + '.tw-bd-ship{border-radius:4px;margin-left:0;font-size:12px;font-weight:600}' + T + '.tw-bd-tag{margin-right:6px}' + T + '.tw-wish-fab{border:1px solid #dcdce2;box-shadow:none}' + T + '.free-shipping-message svg{color:#121212!important;fill:#121212!important}',
+      T + '.tw-bd-ship{border-radius:4px;margin-left:0;font-size:12px;font-weight:600}' + T + '.tw-bd-tag{margin-right:6px}' + T + '.tw-wish-fab{border:1px solid #dcdce2;box-shadow:none}' + T + '.tw-heart{top:auto;bottom:8px;width:36px;height:36px;padding:0;background:#fff;box-shadow:none}' + T + '.tw-heart svg path{stroke:#121212;stroke-width:1.6}' + T + '.tw-heart.on svg path{fill:#121212}' + T + '.free-shipping-message svg{color:#121212!important;fill:#121212!important}',
       V + ':has(.tw-scratch){padding-top:68px}' + 'html.nb-ficha.nb-tienda .tw-wa-tip{display:none}', // en la ficha el cartelito tapaba el botón de compra
       /* guía de talles */
       V + '.wide h3:first-child{padding:0 52px 0 0}' + G + 'h3{margin:0 0 20px!important;line-height:1.2}' + G + '.nb-g-how{display:flex;gap:28px;align-items:center;background:#f3f2f2;padding:20px 24px;margin:0 0 20px}' + G + '.nb-g-how svg{flex:none;width:116px;height:auto}',
@@ -426,11 +426,14 @@
         last = btn; go(2); back.focus();
       };
       l1.appendChild(a(acc ? acc.textContent.trim() : 'Mi cuenta', acc ? acc.getAttribute('href') : '/account/login/', { 'class': 'cta' }));
+      // En el celular no está el corazón flotante: a los favoritos se entra desde acá
+      var fv = X.favs && X.favs();
       menu.main.concat(menu.more).forEach(function (g) {
         if (!g.subs || !g.subs.length) { l1.appendChild(a(g.t, g.url, { 'class': 'it' })); return; }
         var btn = X.el('button', { type: 'button', 'class': 'it', onclick: function () { sub(g, btn); } }, [document.createTextNode(g.t), X.el('i', { 'aria-hidden': 'true' })]); l1.appendChild(btn);
       });
       l1.appendChild(X.el('hr', {}));
+      if (fv) l1.appendChild(X.el('button', { type: 'button', 'class': 'it sm nb-fav', text: fv.t, onclick: fv.open }));
       menu.extra.forEach(function (g) { l1.appendChild(a(g.t, g.url, { 'class': 'it sm' })); });
       l1.appendChild(a('Turnos showroom', TURNOS, { 'class': 'it sm' }));
       m.appendChild(l1); m.appendChild(l2);

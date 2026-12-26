@@ -639,7 +639,7 @@
       '.tw-badges-inline{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;position:static}',
       /* wishlist */
       '.tw-heart{position:absolute;top:8px;right:8px;z-index:4;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12);transition:transform .15s}',
-      '.tw-heart:active{transform:scale(.88)}.tw-heart svg{width:18px;height:18px}',
+      '.tw-heart:after{content:"";position:absolute;inset:-5px}.tw-heart:focus-visible{outline:3px solid #2f6fdb;outline-offset:2px}.tw-heart:active{transform:scale(.88)}.tw-heart svg{width:18px;height:18px}',
       '.tw-heart svg path,.tw-wish-btn svg path{fill:none;stroke:#222;stroke-width:2}.tw-heart.on svg path,.tw-wish-btn.on svg path{fill:var(--tw-a);stroke:var(--tw-a)}',
       '.tw-wish-btn{margin-top:10px;width:100%;background:#fff;color:#222;border:1.5px solid rgba(0,0,0,.15)}.tw-wish-btn svg{width:18px;height:18px}',
       '.tw-wish-fab{position:fixed;top:50%;z-index:99965;width:46px;height:46px;border-radius:50%;border:0;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.18);cursor:pointer;display:flex;align-items:center;justify-content:center}',
@@ -1466,6 +1466,11 @@
     (cfg.rules || []).forEach(function (r) { if (r && r.text && matches(r, ctx)) out.push(badgeHTML(r.text, r.bg || '#111', r.color || '#fff')); });
     return out;
   }
+  function cardItem(card, id, name) {
+    var link = $(S.cardLink, card), price = $(S.cardPrice, card), src = '';
+    $$('img', card).some(function (i) { var u = i.currentSrc || i.src || ''; if (!u || /^data:/.test(u)) u = i.getAttribute('data-src') || ''; src = u; return !!u; });
+    return { id: id, name: name, url: link ? link.getAttribute('href') : '', img: src, price: price ? price.textContent.trim() : '' };
+  }
   function decorateCards() {
     var cfgB = C.badges, cfgW = C.wishlist;
     $$(S.card).forEach(function (card) {
@@ -1482,24 +1487,27 @@
         if (list.length) imgBox.appendChild(el('div', { 'class': 'tw-badges tw-root', html: list.join('') }));
       }
       if (cfgW.enabled && cfgW.onCards && id) {
-        var linkEl = $(S.cardLink, card), imgEl = $('img', card), priceEl2 = $(S.cardPrice, card);
-        var item = { id: id, name: name, url: linkEl ? linkEl.getAttribute('href') : '', img: imgEl ? (imgEl.currentSrc || imgEl.src || imgEl.getAttribute('data-src') || '') : '', price: priceEl2 ? priceEl2.textContent.trim() : '' };
-        var h = el('button', { 'class': 'tw-heart tw-root' + (wishHas(id) ? ' on' : ''), type: 'button', 'aria-label': 'Agregar a favoritos', html: heartSVG() });
-        h.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); wishToggle(item); });
+        // Los carruseles copian tarjetas con el corazón adentro, pero sin su acción
+        $$('.tw-heart', card).forEach(function (x) { x.remove(); });
+        var h = el('button', { 'class': 'tw-heart tw-root', type: 'button', 'data-n': name, html: heartSVG() });
+        // La foto y el precio se leen al tocar: al cargar la página todavía pueden no ser los definitivos
+        h.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); wishToggle(cardItem(card, id, name)); });
+        heartState(h, wishHas(id));
         imgBox.appendChild(h);
       }
     });
   }
   function badges() {
     var cfg = C.badges;
-    if (!cfg.enabled) return;
-    if (isProductPage()) {
+    // Los corazones de las tarjetas no dependen de que las etiquetas estén activadas
+    if (!cfg.enabled && !(C.wishlist.enabled && C.wishlist.onCards)) return;
+    if (cfg.enabled && isProductPage()) {
       var cmp = $$('#compare_price_display, ' + S.cardComparePrice).filter(function (n) { return !n.closest(S.card) && n.offsetParent !== null && n.textContent.trim(); })[0];
       var list = badgesFor(currentCtx(), mainPrice(), cmp ? cmp.textContent : '');
       var h1 = $$(S.productName).filter(function (n) { return !n.closest(S.card); })[0];
       if (list.length && h1) insertBefore(el('div', { 'class': 'tw-badges tw-badges-inline tw-root', html: list.join('') }), h1);
     }
-    var needsTags = (cfg.rules || []).some(function (r) { return r.match === 'tag'; });
+    var needsTags = cfg.enabled && (cfg.rules || []).some(function (r) { return r.match === 'tag'; });
     var start = function () { decorateCards(); observeCards(); };
     if (needsTags && SERVER && !PREVIEW) getJSON('/api/product-tags').then(function (m) { productTagsMap = m || {}; start(); }).catch(start);
     else start();
@@ -1522,12 +1530,17 @@
     store.set('wish', list.slice(0, 60));
     wishRender();
   }
+  function heartState(h, on) {
+    h.classList.toggle('on', on);
+    h.setAttribute('aria-pressed', on ? 'true' : 'false');
+    h.setAttribute('aria-label', (on ? 'Quitar de favoritos: ' : 'Agregar a favoritos: ') + (h.getAttribute('data-n') || 'producto'));
+  }
   var drawer = null;
   function wishRender() {
     var list = wishList();
     $$('.tw-heart').forEach(function (h) {
       var card = h.closest(S.card); var id = card && card.getAttribute('data-product-id');
-      h.classList.toggle('on', !!id && wishHas(id));
+      heartState(h, !!id && wishHas(id));
     });
     var wb = $('.tw-wish-btn'); if (wb) wb.classList.toggle('on', wishHas(productId()));
     var fab = $('.tw-wish-fab');
@@ -1543,6 +1556,7 @@
       });
     }
   }
+  function wishOpen() { if (drawer) { wishRender(); drawer.classList.add('on'); } }
   function wishlist() {
     var cfg = C.wishlist;
     if (!cfg.enabled) return;
@@ -1558,7 +1572,7 @@
     var fab = root(el('button', { 'class': 'tw-wish-fab ' + cfg.position, type: 'button', 'aria-label': 'Ver favoritos', html: heartSVG() + '<b>0</b>' }));
     drawer = root(el('div', { 'class': 'tw-drawer', role: 'dialog', 'aria-label': cfg.title, html: '<h3>' + esc(cfg.title) + '</h3><div class="tw-drawer-list"></div>' }));
     drawer.appendChild(el('button', { 'class': 'tw-x', 'aria-label': 'Cerrar', text: '×', onclick: function () { drawer.classList.remove('on'); } }));
-    fab.onclick = function () { wishRender(); drawer.classList.add('on'); };
+    fab.onclick = wishOpen;
     wishRender();
   }
 
@@ -2124,6 +2138,8 @@
   var SKIN = false;
   var SKIN_TOOLS = {
     modal: openModal, gift: ico('gift'),
+    // Abre "Mis favoritos"; null si está apagado
+    favs: function () { return C.wishlist.enabled ? { t: C.wishlist.title || 'Mis favoritos', open: wishOpen } : null; },
     // Abre el raspá desde el cupón de bienvenida; null si está apagado o ya participó
     scratch: function () {
       if (!C.popup.enabled || store.get('pop_done')) return null;
