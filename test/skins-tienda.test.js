@@ -164,3 +164,9 @@ test('turnos: la guía nombra la web y WhatsApp, sin repetir el cambio', () => {
   assert.equal(S.dosVias(t), t);
   assert.equal(S.dosVias('Escribinos'), 'Pedí tu turno');
 });
+test('productos similares: tarjeta vertical y foto entera, sin recorte', () => {
+  const css = S.cssTienda(), r = 'html.nb-tienda .section-related-products .js-item-product:not(.js-quickshop-container) ';
+  const rule = (sel) => { const i = css.indexOf(r + sel + '{'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+  assert.match(rule('.product-item-image-container'), /aspect-ratio:3\/4!important/);
+  assert.match(rule('.product-item-image'), /object-fit:contain!important/);
+});
