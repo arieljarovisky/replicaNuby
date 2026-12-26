@@ -228,12 +228,17 @@
   function el(tag, attrs, children) {
     var n = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) {
-      if (k === 'text') n.textContent = attrs[k];
+      if (k === 'text') setText(n, attrs[k]);
       else if (k === 'html') n.innerHTML = attrs[k];
       else if (k.indexOf('on') === 0) n.addEventListener(k.slice(2), attrs[k]);
       else n.setAttribute(k, attrs[k]);
     });
-    (children || []).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    (children || []).forEach(function (c) {
+      if (!c) return;
+      if (typeof c !== 'string') n.appendChild(c);
+      else if (hasEmoji(c)) n.appendChild(setText(document.createElement('span'), c));
+      else n.appendChild(document.createTextNode(c));
+    });
     return n;
   }
   var store = {
@@ -242,6 +247,51 @@
   };
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  /* ---------- íconos ---------- */
+  // Los textos del panel pueden traer emojis: en la tienda se dibujan como SVG de línea, del color del texto.
+  // Un emoji sin ícono equivalente no se muestra. ★ ✓ ✕ → son signos de texto y quedan como están.
+  var ICON = {
+    truck: '<path d="M4.5 16.5H2v-11h12v11M8.5 16.5h7M14 9.5h4.2l3.3 3.4v3.6h-2"/><circle cx="6.5" cy="16.5" r="2"/><circle cx="17.5" cy="16.5" r="2"/>',
+    gift: '<path d="M3 8h18v4H3zM4.5 12v9h15v-9M12 8v13M12 8C9 8 6.8 6.9 6.8 5.1 6.8 3.9 7.7 3 8.9 3 10.9 3 12 5.5 12 8zM12 8c3 0 5.2-1.1 5.2-2.9C17.2 3.9 16.3 3 15.1 3 13.1 3 12 5.5 12 8z"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.5"/>',
+    bolt: '<path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12z"/>',
+    flame: '<path d="M12 3c.6 3.2 5.5 5.3 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 .9-3.4 2-4.5.2 1.5.9 2.4 1.8 2.7C10 8.5 10.3 5.3 12 3z"/>',
+    bell: '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 19.5a2.2 2.2 0 0 0 4 0"/>',
+    ruler: '<path d="M2 8h20v8H2zM6 8v4M10 8v3M14 8v4M18 8v3"/>',
+    swap: '<path d="M4 11a8 8 0 0 1 14-4.5L20.5 9M20.5 4v5h-5M20 13a8 8 0 0 1-14 4.5L3.5 15M3.5 20v-5h5"/>',
+    camera: '<path d="M3 7.5h4L8.5 5h7L17 7.5h4v12H3z"/><circle cx="12" cy="13" r="3.5"/>',
+    heart: '<path d="M12 20.5S3 15.4 3 9.3A4.8 4.8 0 0 1 12 7a4.8 4.8 0 0 1 9 2.3c0 6.1-9 11.2-9 11.2z"/>',
+    tag: '<path d="M3 3.5h8.5l9 9-8 8-9.5-9z"/><circle cx="7.5" cy="8" r="1.2"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.3l3.5 2"/>',
+    star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/>',
+    pin: '<path d="M12 21s-7-6.3-7-11.5a7 7 0 0 1 14 0C19 14.7 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    chat: '<path d="M3 4.5h18v12H11l-5 4v-4H3z"/>',
+    lock: '<path d="M5 10.5h14v10H5zM8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    card: '<path d="M2.5 5.5h19v13h-19zM2.5 10h19M6 15h4"/>',
+    bag: '<path d="M4.5 8h15l1 13h-17zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/>',
+    eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    box: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5zM3.5 7.5 12 12l8.5-4.5M12 12v9"/>'
+  };
+  var EMOJI = { '🚚': 'truck', '🚛': 'truck', '🎁': 'gift', '🎉': 'check', '🥳': 'check', '✅': 'check', '⚡': 'bolt', '🔥': 'flame', '🔔': 'bell', '📏': 'ruler', '📐': 'ruler', '🔄': 'swap', '🔁': 'swap',
+    '📷': 'camera', '📸': 'camera', '💛': 'heart', '❤': 'heart', '🖤': 'heart', '💙': 'heart', '💚': 'heart', '💜': 'heart', '🤍': 'heart', '🏷': 'tag', '💸': 'tag', '⏰': 'clock', '⏳': 'clock', '⏱': 'clock',
+    '⭐': 'star', '🌟': 'star', '✨': 'star', '📍': 'pin', '💬': 'chat', '🔒': 'lock', '💳': 'card', '🛒': 'bag', '🛍': 'bag', '👀': 'eye', '📦': 'box' };
+  // Emojis enteros (con variantes y uniones), sin los signos de texto
+  var EMO = '(?:[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u231A\\u231B\\u23E9-\\u23F3\\u2600-\\u2604\\u2607-\\u26FF\\u2702-\\u2712\\u2728\\u274C\\u2753-\\u2757\\u2763\\u2764\\u2B50])[\\uFE0E\\uFE0F\\u200D]*';
+  function hasEmoji(t) { return new RegExp(EMO).test(String(t == null ? '' : t)); }
+  function ico(name) { return '<svg class="tw-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[name] + '</svg>'; }
+  // Recibe HTML ya escapado
+  function icoHTML(html) {
+    if (!hasEmoji(html)) return html;
+    return html.replace(new RegExp(EMO + '\\s?', 'g'), function (m) {
+      var k = EMOJI[m.replace(/[\uFE0E\uFE0F\u200D\s]/g, '')];
+      return k ? ico(k) + (/\s$/.test(m) ? ' ' : '') : '';
+    }).trim();
+  }
+  function escI(t) { return icoHTML(esc(t)); }
+  function setText(n, t) {
+    if (hasEmoji(t) && !/^(OPTION|STYLE|SCRIPT|TEXTAREA)$/.test(n.tagName)) n.innerHTML = escI(t); else n.textContent = t;
+    return n;
   }
   function nl2br(s) { return esc(s).replace(/\n/g, '<br>'); }
   function isMobile() { return window.matchMedia('(max-width: 767px)').matches; }
@@ -419,6 +469,8 @@
       '.tw-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:var(--tw-r);background:var(--tw-p);color:var(--tw-pt);font:inherit;font-weight:700;padding:13px 20px;cursor:pointer;transition:opacity .15s,transform .15s;text-decoration:none;line-height:1.2}',
       '.tw-btn:hover{opacity:.9}.tw-btn:active{transform:scale(.98)}.tw-btn[disabled]{opacity:.55;cursor:default}',
       '.tw-btn.ghost{background:transparent;color:inherit;border:1.5px solid currentColor}',
+      '.tw-ico{display:inline-block;width:1.35em;height:1.35em;flex:none;vertical-align:-.32em}',
+      '.tw-gift .tw-ico,.tw-rvf-done>.tw-ico{width:48px;height:48px;stroke-width:1.2;vertical-align:top}',
       /* countdown */
       '.tw-cd{position:fixed;left:0;right:0;z-index:99990;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 44px;font-size:14px;font-weight:500;text-align:center}',
       '.tw-cd.top{top:0}.tw-cd.bottom{bottom:0}.tw-cd a{color:inherit;text-decoration:none}',
@@ -549,7 +601,7 @@
       '.tw-flp-n{font-size:12px;color:#6b605a}',
       '.tw-flp-n span{font-variant-numeric:tabular-nums;font-weight:700;color:#2b201d}',
       '.tw-flc{font-size:12px;line-height:1.3;color:var(--fl-a);font-weight:600;margin:2px 0 4px}.tw-flc b{font-size:14px;font-weight:800}',
-      '.tw-wch{margin-top:12px;display:flex;flex-direction:column;gap:8px;font-family:inherit;font-size:13px;font-weight:700;line-height:1.35;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.55)}.tw-wch button{align-self:flex-start;border:0;border-radius:999px;background:#fff;color:#111;font-family:inherit;font-size:13px;font-weight:700;line-height:1;padding:10px 16px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);text-shadow:none}',
+      '.tw-wch{margin-top:12px;display:flex;flex-direction:column;gap:8px;font-family:inherit;font-size:13px;font-weight:700;line-height:1.35;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.55)}.tw-wch button{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;border:0;border-radius:999px;background:#fff;color:#111;font-family:inherit;font-size:13px;font-weight:700;line-height:1;padding:10px 16px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);text-shadow:none}',
       '.tw-flb{position:absolute;bottom:8px;left:8px;z-index:3;background:var(--fl-a);color:#fff;font:800 12px/1 system-ui,sans-serif;border-radius:999px;padding:5px 8px;pointer-events:none}',
       '.tw-hc a{flex:0 0 auto;width:68px;display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:#2b201d;font-size:12px;font-weight:600;text-align:center;line-height:1.15}',
       '.tw-hc-i{width:62px;height:62px;border-radius:50%;overflow:hidden;background:#fff;display:grid;place-items:center;font-size:22px;border:2px solid #fff;box-shadow:0 0 0 1px #e8e4df}',
@@ -667,7 +719,7 @@
       '.tw-rr-prod{display:flex;gap:12px;align-items:center;margin-bottom:8px}.tw-rr-prod img{width:56px!important;height:56px!important;max-width:none!important;border-radius:8px;object-fit:cover;flex:none;background:#eee}.tw-rr-prod b{display:block;font-size:15px}.tw-rr-prod small{opacity:.65}',
       '.tw-rr-lbl{display:block;font-size:13px;opacity:.7;margin-bottom:6px}.tw-rr-note{display:block;font-size:12px;opacity:.6}.tw-rr .tw-rvf-done h3{font-size:22px;margin:8px 0 0}.tw-rr .tw-rvf-done p{opacity:.7}',
       '.tw-rr-code{display:block;width:max-content;margin:10px auto;border:2px dashed #222;border-radius:10px;padding:10px 20px;font-size:22px;font-weight:bold;letter-spacing:2px;background:#fff;cursor:pointer}',
-      '.tw-rvf-add{display:inline-flex;align-items:center;font-size:13px;border:1.5px dashed #c8c8cd;border-radius:8px;padding:9px 12px;cursor:pointer}.tw-rvf-done{text-align:center;font-size:44px;padding:20px 0}.tw-rvf-done p{font-size:16px;margin:10px 0 0}',
+      '.tw-rvf-add{display:inline-flex;align-items:center;gap:6px;font-size:13px;border:1.5px dashed #c8c8cd;border-radius:8px;padding:9px 12px;cursor:pointer}.tw-rvf-done{text-align:center;font-size:44px;padding:20px 0}.tw-rvf-done p{font-size:16px;margin:10px 0 0}',
       '.tw-rv-sum{display:flex;gap:28px;flex-wrap:wrap;align-items:center;padding:18px;border:1px solid rgba(0,0,0,.08);border-radius:var(--tw-r);background:#fff;margin-bottom:16px}',
       '.tw-rv-avg{text-align:center}.tw-rv-avg b{display:block;font-size:40px;line-height:1}.tw-rv-avg small{opacity:.65}',
       '.tw-rv-bars{flex:1;min-width:200px}.tw-rv-bar{display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0}',
@@ -772,7 +824,7 @@
     function pad(n) { return (n < 10 ? '0' : '') + n; }
     function tick() {
       var left = Math.max(0, end - Date.now());
-      if (!left) { if (cfg.expiredText) { inner.textContent = cfg.expiredText; clearInterval(iv); } else remove(); return; }
+      if (!left) { if (cfg.expiredText) { setText(inner, cfg.expiredText); clearInterval(iv); } else remove(); return; }
       var s = Math.floor(left / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
       timer.innerHTML = (d > 0 ? [d + 'd', pad(h), pad(m), pad(sec)] : [pad(h), pad(m), pad(sec)]).map(function (x) { return '<span>' + x + '</span>'; }).join(':');
     }
@@ -805,7 +857,7 @@
       priceEl.textContent = mainPrice();
       var o = mainAddToCart();
       var dis = o && (o.disabled || o.classList.contains('disabled'));
-      btn.textContent = dis ? String(o.value || o.textContent || 'Sin stock').trim() : cfg.buttonText;
+      setText(btn, dis ? String(o.value || o.textContent || 'Sin stock').trim() : cfg.buttonText);
     }
     sync(); onVariantChange(sync);
     new IntersectionObserver(function (en) {
@@ -901,8 +953,8 @@
       var g = ctx.createLinearGradient(0, 0, w, h);
       g.addColorStop(0, '#cfcfcf'); g.addColorStop(.5, '#9e9e9e'); g.addColorStop(1, '#d6d6d6');
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = 'bold 18px ' + STYLE.font; ctx.textAlign = 'center';
-      ctx.fillText('🪙 Raspá acá', w / 2, h / 2 + 6);
+      ctx.fillStyle = '#121212'; ctx.font = '600 18px ' + (getComputedStyle(wrap).fontFamily || 'sans-serif'); ctx.textAlign = 'center';
+      ctx.fillText('Raspá acá', w / 2, h / 2 + 6);
       prizeEl.style.visibility = '';
       ctx.globalCompositeOperation = 'destination-out';
       var drawing = false, moves = 0, last = null;
@@ -931,7 +983,7 @@
   function showLauncher() {
     var cfg = C.popup;
     if (!cfg.launcher || $('.tw-launch') || store.get('pop_done')) return;
-    var b = root(el('button', { 'class': 'tw-launch', type: 'button', html: '🎁 <span>' + esc(cfg.launcherText) + '</span>' }));
+    var b = root(el('button', { 'class': 'tw-launch', type: 'button', html: ico('gift') + '<span>' + escI(cfg.launcherText) + '</span>' }));
     b.onclick = function () { emit('launcher_click', null); b.remove(); openPopup(); };
     relayoutBottom();
   }
@@ -946,7 +998,7 @@
       var box = btn.parentElement;
       if (!box || $('.tw-wch', box)) return;
       var d = el('div', { 'class': 'tw-wch tw-root' });
-      d.innerHTML = '<span>' + esc(cfg.cardHint) + '</span><button type="button">🎁 ' + esc(cfg.cardHintButton || 'Raspá y ganá') + ' →</button>';
+      d.innerHTML = '<span>' + esc(cfg.cardHint) + '</span><button type="button">' + ico('gift') + '<span>' + escI(cfg.cardHintButton || 'Raspá y ganá') + '</span></button>';
       $('button', d).addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); emit('launcher_click', { from: 'welcome_card' }); openPopup(); });
       insertAfter(d, btn);
     });
@@ -971,7 +1023,7 @@
     } else if (mode === 'scratch') {
       stage.appendChild(el('div', { 'class': 'tw-scratch tw-scratch-cover' }));
     } else if (!img) {
-      stage.appendChild(el('div', { 'class': 'tw-gift', text: '🎁' }));
+      stage.appendChild(el('div', { 'class': 'tw-gift', html: ico('gift') }));
     }
     body.appendChild(stage);
     var title = el('h3', { text: cfg.title }), sub = el('p', { text: cfg.subtitle });
@@ -995,7 +1047,7 @@
     var pre = null; // premio ya raspado (modo raspadita)
     if (mode === 'scratch') {
       form.style.display = 'none';
-      sub.textContent = 'Pasá el dedo o el mouse por la tarjeta para descubrir tu premio 👆';
+      sub.textContent = 'Pasá el dedo o el mouse por la tarjeta para descubrir tu premio.';
       var afterReveal = function () {
         if (pre.none) {
           title.textContent = '¡Casi!';
@@ -1011,7 +1063,7 @@
       };
       getScratch(cfg, variant, prizes).then(function (r) {
         pre = r;
-        var html = r.none ? '<b>😅</b><span>Seguí participando</span>' : '<b>' + esc(r.label) + '</b><span>' + esc(noteOf(r) || '¡Es tuyo!') + '</span>';
+        var html = r.none ? '<b>¡Casi!</b><span>Seguí participando</span>' : '<b>' + esc(r.label) + '</b><span>' + esc(noteOf(r) || '¡Es tuyo!') + '</span>';
         stage.innerHTML = '';
         if (r.revealed) { // ya la había raspado: se muestra descubierta
           stage.appendChild(el('div', { 'class': 'tw-scratch' }, [el('div', { 'class': 'tw-scratch-prize', html: html })]));
@@ -1026,7 +1078,7 @@
       }).catch(function () {
         // sin conexión con el servidor: volvemos al flujo de dejar el email primero
         mode = 'coupon'; pre = null; stage.innerHTML = '';
-        sub.textContent = cfg.subtitle; form.style.display = '';
+        setText(sub, cfg.subtitle); form.style.display = '';
       });
     } else {
       setTimeout(function () { try { emailIn.focus({ preventScroll: true }); } catch (e) {} }, 250);
@@ -1080,14 +1132,14 @@
           setTimeout(function () { showResult(res); }, 4700);
         } else if (mode === 'scratch') {
           stage.innerHTML = '';
-          var html = res.none || !res.code ? '<b>😅</b><span>Seguí participando</span>' : '<b>' + esc(res.label) + '</b><span>' + esc(noteOf(res) || '¡Es tuyo!') + '</span>';
+          var html = res.none || !res.code ? '<b>¡Casi!</b><span>Seguí participando</span>' : '<b>' + esc(res.label) + '</b><span>' + esc(noteOf(res) || '¡Es tuyo!') + '</span>';
           stage.appendChild(scratchCard(html, function () { emit('scratch_reveal', null); showResult(res); }));
-          title.textContent = 'Raspá la tarjeta 👆'; sub.textContent = 'Pasá el dedo o el mouse para descubrir tu premio.';
+          title.textContent = 'Raspá la tarjeta'; sub.textContent = 'Pasá el dedo o el mouse para descubrir tu premio.';
         } else {
           showResult(res);
         }
       }).catch(function (x) {
-        submit.disabled = false; submit.textContent = cfg.buttonText;
+        submit.disabled = false; setText(submit, cfg.buttonText);
         err.textContent = x.message && x.message !== 'Error' ? x.message : 'No pudimos procesar tu registro. Probá de nuevo.';
       });
     });
@@ -1136,7 +1188,7 @@
     function update() {
       var v = currentVariant(), stock = v ? v.stock : null;
       if (stock == null || stock <= 0 || stock > cfg.threshold) { box.style.display = 'none'; return; }
-      box.innerHTML = '<span>' + esc(stock == 1 ? cfg.textOne : String(cfg.text).replace('{stock}', stock)) + '</span><span class="tw-stock-bar"><i style="width:' + Math.max(8, Math.round(stock / cfg.threshold * 100)) + '%"></i></span>';
+      box.innerHTML = '<span>' + escI(stock == 1 ? cfg.textOne : String(cfg.text).replace('{stock}', stock)) + '</span><span class="tw-stock-bar"><i style="width:' + Math.max(8, Math.round(stock / cfg.threshold * 100)) + '%"></i></span>';
       box.style.display = 'flex';
     }
     update(); onVariantChange(update);
@@ -1148,7 +1200,7 @@
     var form = mainForm(); if (!form) return;
     function render(n) {
       if (!n || n < cfg.min) return;
-      insertBefore(el('div', { 'class': 'tw-live tw-root', html: '<i></i><span>' + esc(String(cfg.text).replace('{n}', n)) + '</span>' }), form);
+      insertBefore(el('div', { 'class': 'tw-live tw-root', html: '<i></i><span>' + escI(String(cfg.text).replace('{n}', n)) + '</span>' }), form);
     }
     if (PREVIEW) return render(Math.max(cfg.min, 7));
     if (!productId()) return;
@@ -1172,7 +1224,7 @@
       var v = current; if (!v) return;
       var label = variantLabel(v), pname = productName();
       var body = el('div');
-      body.appendChild(el('div', { 'class': 'tw-gift', text: '🔔' }));
+      body.appendChild(el('div', { 'class': 'tw-gift', html: ico('bell') }));
       body.appendChild(el('h3', { text: cfg.title }));
       var p = el('p', { text: String(cfg.subtitle).replace('{product}', pname + (label ? ' (' + label + ')' : '')) });
       body.appendChild(p);
@@ -1190,7 +1242,7 @@
         if (!email && !phone) { err.textContent = 'Completá al menos un dato.'; return; }
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { err.textContent = 'Revisá el email.'; return; }
         submit.disabled = true;
-        var done = function () { form.remove(); p.textContent = cfg.successText; body.appendChild(el('button', { 'class': 'tw-btn', type: 'button', text: 'Cerrar', style: 'width:100%', onclick: m.close })); };
+        var done = function () { form.remove(); setText(p, cfg.successText); body.appendChild(el('button', { 'class': 'tw-btn', type: 'button', text: 'Cerrar', style: 'width:100%', onclick: m.close })); };
         if (PREVIEW) return done();
         postJSON('/api/restock', { product_id: productId(), variant_id: v.id, product_name: pname, variant_label: label, url: location.href.split('?')[0], email: email || null, phone: phone || null })
           .then(done).catch(function (x) { submit.disabled = false; err.textContent = x.message || 'No pudimos guardar tus datos.'; });
@@ -1863,7 +1915,7 @@
       var trap = el('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', style: 'position:absolute;left:-9999px;opacity:0;height:0', 'aria-hidden': 'true' });
       var photos = el('div', { 'class': 'tw-rvf-ph' });
       var file = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple', style: 'display:none' });
-      var add = el('label', { 'class': 'tw-rvf-add' }, [document.createTextNode('📷 Agregar fotos'), file]);
+      var add = el('label', { 'class': 'tw-rvf-add' }, ['📷 Agregar fotos', file]);
       function drawPh() {
         photos.innerHTML = '';
         images.forEach(function (d, ix) { photos.appendChild(el('div', { 'class': 'tw-rvf-th' }, [el('img', { src: d, alt: '' }), el('button', { type: 'button', 'aria-label': 'Quitar', text: '×', onclick: function () { images.splice(ix, 1); drawPh(); } })])); });
@@ -1887,10 +1939,10 @@
         if (!rating) { err.textContent = 'Elegí de 1 a 5 estrellas.'; return; }
         if (nameIn.value.trim().length < 2) { err.textContent = 'Escribí tu nombre.'; nameIn.focus(); return; }
         if (bodyIn.value.trim().length < 5) { err.textContent = 'Contanos un poco más en tu opinión.'; bodyIn.focus(); return; }
-        if (PREVIEW) { box.innerHTML = '<div class="tw-rvf-done">💛<p>' + esc(cfg.thanksText) + '</p></div>'; return; }
+        if (PREVIEW) { box.innerHTML = '<div class="tw-rvf-done">' + ico('check') + '<p>' + escI(cfg.thanksText) + '</p></div>'; return; }
         send.disabled = true; send.textContent = 'Enviando…';
         postJSON('/api/reviews/submit', { product_id: productId(), product_name: productName(), rating: rating, name: nameIn.value, email: emailIn.value, body: bodyIn.value, images: images, website: trap.value })
-          .then(function () { emit('review_submit', { rating: rating }); box.innerHTML = '<div class="tw-rvf-done">💛<p>' + esc(cfg.thanksText) + '</p></div>'; })
+          .then(function () { emit('review_submit', { rating: rating }); box.innerHTML = '<div class="tw-rvf-done">' + ico('check') + '<p>' + escI(cfg.thanksText) + '</p></div>'; })
           .catch(function (e) { err.textContent = e.message; send.disabled = false; send.textContent = 'Enviar opinión'; });
       };
       return m;
@@ -1933,7 +1985,7 @@
         var box = el('div', { 'class': 'tw-rr' });
         box.appendChild(el('h3', { text: '¿Qué te pareció tu compra?' }));
         box.appendChild(el('p', { 'class': 'tw-rr-sub', text: 'Tu opinión ayuda a otras personas a elegir. Solo se publican tu nombre y la inicial de tu apellido.' }));
-        if (D.pct) box.appendChild(el('div', { 'class': 'tw-rr-promo', html: '📸 <b>Subí una foto de tu producto y te regalamos un ' + esc(D.pct) + '% OFF</b> para tu próxima compra.' }));
+        if (D.pct) box.appendChild(el('div', { 'class': 'tw-rr-promo', html: ico('camera') + ' <b>Subí una foto de tu producto y te regalamos un ' + esc(D.pct) + '% OFF</b> para tu próxima compra.' }));
         var state = D.products.map(function (p) { return { p: p, rating: p.rating || 0, images: [] }; });
         state.forEach(function (st) {
           var p = st.p, card = el('div', { 'class': 'tw-rr-card', 'data-pid': String(p.id) });
@@ -1946,7 +1998,7 @@
           st.ta = el('textarea', { 'class': 'tw-in', rows: '3', maxlength: '2000', placeholder: '¿Qué te gustó? ¿Cómo te quedó el talle? (opcional)' });
           st.ta.value = p.body || '';
           var ph = el('div', { 'class': 'tw-rvf-ph' }), file = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple', style: 'display:none' });
-          var add = el('label', { 'class': 'tw-rvf-add' }, [document.createTextNode('📷 Agregar fotos'), file]);
+          var add = el('label', { 'class': 'tw-rvf-add' }, ['📷 Agregar fotos', file]);
           function drawPh() {
             ph.innerHTML = '';
             st.images.forEach(function (d, ix) { ph.appendChild(el('div', { 'class': 'tw-rvf-th' }, [el('img', { src: d, alt: '' }), el('button', { type: 'button', 'aria-label': 'Quitar', text: '×', onclick: function () { st.images.splice(ix, 1); drawPh(); } })])); });
@@ -1974,7 +2026,7 @@
             .then(function (j) {
               emit('review_submit', { source: 'link', photos: items.some(function (x) { return x.images.length; }) });
               var c = j.coupon;
-              box.innerHTML = '<div class="tw-rvf-done">💛<h3>¡Gracias por tu opinión!</h3><p>La vamos a publicar en la tienda en breve.</p></div>';
+              box.innerHTML = '<div class="tw-rvf-done">' + ico('check') + '<h3>¡Gracias por tu opinión!</h3><p>La vamos a publicar en la tienda en breve.</p></div>';
               if (c) {
                 var code = el('div', { 'class': 'tw-rr-code', title: 'Copiar', text: c.code, onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(c.code); code.textContent = '¡Copiado!'; setTimeout(function () { code.textContent = c.code; }, 1200); } });
                 box.appendChild(el('div', { 'class': 'tw-rr-promo', style: 'text-align:center' }, [el('b', { text: '¡Gracias por tu foto! Tu ' + c.pct + '% OFF:' }), code,
@@ -2228,10 +2280,10 @@
         var final = total * (1 - ep / 100);
         var opt = el('div', { 'class': 'tw-bd-opt' + (on ? ' on' : ''), role: 'radio', 'aria-checked': on ? 'true' : 'false', tabindex: '0' });
         opt.innerHTML = '<div class="tw-bd-head"><span class="tw-bd-radio"></span><div class="tw-bd-info">' +
-          '<div class="tw-bd-name">' + esc(t.label) + (ep ? ' <b class="tw-bd-pct' + (fl ? ' tw-bd-fl' : '') + '">' + (fl ? '⚡ ' : '') + ep + '%</b>' : '') + '</div>' +
-          (fl ? '<div class="tw-bd-sub tw-bd-flsub">' + esc(C.flash.productText || 'Oferta relámpago') + (t.qty > 1 ? ' en las ' + t.qty : '') + '</div>' : t.sub ? '<div class="tw-bd-sub">' + esc(t.sub) + '</div>' : '') +
-          (t.tag ? '<span class="tw-bd-tag">' + esc(t.tag) + '</span>' : '') +
-          (shipFree(final) ? '<span class="tw-bd-ship">🚚 ' + esc(C.convBoost.shipTagText || '+ envío gratis') + '</span>' : '') + '</div>' +
+          '<div class="tw-bd-name">' + escI(t.label) + (ep ? ' <b class="tw-bd-pct' + (fl ? ' tw-bd-fl' : '') + '">' + (fl ? ico('bolt') : '') + ep + '%</b>' : '') + '</div>' +
+          (fl ? '<div class="tw-bd-sub tw-bd-flsub">' + esc(C.flash.productText || 'Oferta relámpago') + (t.qty > 1 ? ' en las ' + t.qty : '') + '</div>' : t.sub ? '<div class="tw-bd-sub">' + escI(t.sub) + '</div>' : '') +
+          (t.tag ? '<span class="tw-bd-tag">' + escI(t.tag) + '</span>' : '') +
+          (shipFree(final) ? '<span class="tw-bd-ship">' + ico('truck') + ' ' + escI(C.convBoost.shipTagText || '+ envío gratis') + '</span>' : '') + '</div>' +
           '<div class="tw-bd-price">' + (ep ? '<s>' + money(total) + '</s>' : '') + '<strong>' + money(final) + '</strong></div></div>';
         if (on && opts.length) {
           var vars = el('div', { 'class': 'tw-bd-vars' });
@@ -2421,10 +2473,10 @@
       if (!pick.length) return;
       lists.forEach(function (list) {
         var box = el('div', { 'class': 'tw-up tw-root' });
-        box.innerHTML = '<div class="tw-up-t">' + esc(String(cb.upsellTitle || '').replace('{amount}', money0(Math.ceil(left)))) + '</div><div class="tw-up-row">' +
+        box.innerHTML = '<div class="tw-up-t">' + escI(String(cb.upsellTitle || '').replace('{amount}', money0(Math.ceil(left)))) + '</div><div class="tw-up-row">' +
           pick.map(function (p) {
             return '<a class="tw-up-c" href="' + esc(safeUrl(p.url)) + '" data-id="' + esc(p.id) + '">' + (safeUrl(p.image) ? '<img src="' + esc(String(p.image).replace(/-1024-1024(\.\w+)$/, '-240-0$1')) + '" alt="" loading="lazy">' : '') +
-              '<span class="tw-up-n">' + esc(p.name) + '</span><b>' + esc(p.price) + '</b>' + (p.priceValue >= left ? '<small>🚚 Con esto llegás</small>' : '') + '</a>';
+              '<span class="tw-up-n">' + esc(p.name) + '</span><b>' + esc(p.price) + '</b>' + (p.priceValue >= left ? '<small>' + ico('truck') + ' Con esto llegás</small>' : '') + '</a>';
           }).join('') + '</div>';
         $$('.tw-up-c', box).forEach(function (a) { a.addEventListener('click', function () { emit('upsell_click', { product: a.getAttribute('data-id') }); }); });
         insertAfter(box, list);
@@ -2504,7 +2556,7 @@
     if (!(isHome() || onPage || PREVIEW && window.TW_PREVIEW_PAGE === 'home') || $('.tw-fl')) return;
     var box = el('section', { 'class': 'tw-fl tw-root', 'aria-label': cfg.title });
     flashVars(box, cfg);
-    box.innerHTML = '<div class="tw-fl-in"><div class="tw-fl-h"><div><h2 class="tw-fl-t">' + BOLT + esc(cfg.title) + '</h2>' +
+    box.innerHTML = '<div class="tw-fl-in"><div class="tw-fl-h"><div><h2 class="tw-fl-t">' + BOLT + escI(cfg.title) + '</h2>' +
       (cfg.subtitle ? '<div class="tw-fl-s">' + esc(cfg.subtitle) + '</div>' : '') + '</div>' +
       '<div class="tw-fl-timer">' + esc(cfg.timerText) + ' <b>00</b>:<b>00</b>:<b>00</b></div></div><div class="tw-fl-row">' +
       items.map(function (it) {
@@ -2586,7 +2638,7 @@
         var pe = $(S.cardPrice, card);
         if (pe && it.flash) {
           var pc = pe.closest('.item-price-container, .product-item-price-container, .price-container') || pe;
-          var line = el('div', { 'class': 'tw-flc tw-root', html: '⚡ <b>' + esc(it.flash) + '</b> ' + esc(cfg.cardPriceText || 'con oferta relámpago') });
+          var line = el('div', { 'class': 'tw-flc tw-root', html: ico('bolt') + ' <b>' + esc(it.flash) + '</b> ' + esc(cfg.cardPriceText || 'con oferta relámpago') });
           flashVars(line, cfg); insertAfter(line, pc);
         }
         card.addEventListener('click', function () { emit('flash_click', { product: id, from: 'card' }); }, true);
@@ -2619,7 +2671,7 @@
       var left = Math.max(0, goal - sub), pct = Math.min(100, sub / goal * 100);
       var vars = { amount: money(left), threshold: money(goal), total: money(sub) };
       var t = sub <= 0 ? cfg.emptyText : left <= 0 ? cfg.successText : cfg.text;
-      txt.textContent = String(t || '').replace(/\{(\w+)\}/g, function (_, k) { return vars[k] != null ? vars[k] : ''; });
+      setText(txt, String(t || '').replace(/\{(\w+)\}/g, function (_, k) { return vars[k] != null ? vars[k] : ''; }));
       track.style.display = sub <= 0 ? 'none' : '';
       fill.style.width = pct + '%';
       fill.style.background = left <= 0 ? cfg.successColor : cfg.barColor;
@@ -2971,7 +3023,7 @@
     if (!TESTER || PREVIEW) return;
     var b = root(el('div', { style: 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;background:#1c1b19;color:#d7ff5a;font:600 12px system-ui,sans-serif;padding:6px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;white-space:nowrap' }));
     if (innerWidth < 768) { b.style.top = '2px'; b.style.padding = '5px 12px'; b.style.fontSize = '11px'; } // que no tape el logo
-    b.innerHTML = '🧪 Modo prueba NubeBoost <a href="?nb_test=reset" style="color:#fff">Reiniciar</a><a href="?nb_test=0" style="color:#fff">Salir</a>';
+    b.innerHTML = 'Modo prueba NubeBoost <a href="?nb_test=reset" style="color:#fff">Reiniciar</a><a href="?nb_test=0" style="color:#fff">Salir</a>';
   }
 
   function init() {

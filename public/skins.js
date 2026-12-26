@@ -388,7 +388,7 @@
     var tool = X.$('.tw-size-tools');
     if (tool && pick) move(tool, function (n) { pick.parentNode.insertBefore(n, pick.nextSibling); });
     var fb = tool && tool.querySelector('.tw-fit-link');
-    if (fb) { var old = fb.textContent; fb.innerHTML = RULER + '<span>¿Qué talle soy?</span>'; undo.push(function () { fb.textContent = old; }); }
+    if (fb) { var old = fb.innerHTML; fb.innerHTML = RULER + '<span>¿Qué talle soy?</span>'; undo.push(function () { fb.innerHTML = old; }); }
     var d = X.$$('.js-product-description').filter(function (n) { return !n.closest(X.C.selectors.card); })[0];
     if (d) { var html = d.innerHTML; undo.push(function () { d.innerHTML = html; }); NB.accordion(d); }
     var below = X.el('div', { 'class': 'nb-below' });

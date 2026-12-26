@@ -76,6 +76,7 @@
   /* ---------- estilos ---------- */
   NB.cssTienda = function () {
     var T = 'html.nb-tienda ', H = 'html.nb-home ', K = 'html.nb-cat ', O = 'html.nb-otra ', D = '@media (min-width:768px){', M = '@media (max-width:767px){', P = T + '.js-item-product:not(.js-quickshop-container) ';
+    var W = T + ':is(.tw-fs,.tw-sticky,.tw-launch,.tw-wa,.tw-toast,.tw-cd,.tw-ov,.tw-drawer,.tw-live,.tw-stock,.tw-wch,.tw-up)', V = T + '.tw-modal:not(.reel)';
     var Q = T + '#modal-cart', Z = T + '#quickshop-modal', L = T + ':is(.js-product-table,.swiper-wrapper:has(>.js-item-product))', J = '.js-item-product:not(.js-quickshop-container)', ff = 'font-family:Barlow,Arial,sans-serif!important';
     return [
       'html.nb-tienda,' + T + 'body{background:#fff!important}',
@@ -83,6 +84,25 @@
       H + 'main,' + H + 'main *:not(svg),' + K + 'main,' + K + 'main *:not(svg){' + ff + '}',
       T + '.tw-db{background:#121212!important;font-size:14px;padding:8px 16px}' + T + '.tw-db-i{display:none}' + T + '.tw-db-b{color:#fff!important;letter-spacing:0;text-transform:lowercase}',
       T + ':is(.nb-nav,.nb-menu,.nb-foot,.nb-ben,.nb-tiles,.nb-chips,.nb-bar,.nb-hero) :is(a,button,summary):focus-visible{outline:3px solid #2f6fdb;outline-offset:2px}',
+      /* widgets flotantes y ventanas de NubeBoost: Barlow, blanco y negro, esquinas de 4 px, sin sombras */
+      T + '.tw-root{--tw-p:#121212!important;--tw-pt:#fff!important;--tw-a:#121212!important;--tw-r:4px!important}' + W + ',' + W + ' *{' + ff + '}' + W + '{color:#121212}',
+      T + '.tw-fs{background:#fff!important;color:#121212!important;border-top:1px solid #dcdce2;box-shadow:none;padding:10px 16px}' + T + '.tw-fs.top{border-top:0;border-bottom:1px solid #dcdce2}' + T + '.tw-fs-t{font-size:15px;font-weight:500}' + T + '.tw-fs-track{height:4px;border-radius:0;background:#e9e9ee}' + T + '.tw-fs-fill{border-radius:0;background:#121212!important}',
+      T + '.tw-sticky{border-top:1px solid #dcdce2;box-shadow:none;gap:14px}' + T + '.tw-sticky img{width:42px;height:56px;border-radius:0;background:#f3f2f2}' + T + '.tw-sticky-name{font-size:16px;font-weight:500}' + T + '.tw-sticky-price{font-size:16px;font-weight:700;opacity:1}',
+      W + ' .tw-btn,' + W + '.tw-btn{border-radius:4px;font-weight:600;font-size:16px;min-height:48px}' + W + ' .tw-btn:not(.ghost){background:#121212;color:#fff}' + T + '.tw-code .tw-btn{min-height:40px;font-size:15px}',
+      T + '.tw-launch{border-radius:4px;background:#121212;color:#fff;font-size:15px;font-weight:600;min-height:44px;padding:0 16px;box-shadow:none}' + T + '.tw-launch .tw-ico{width:20px;height:20px}',
+      T + '.tw-wa a{width:52px;height:52px;background:#121212;box-shadow:none}' + T + '.tw-wa a svg{width:27px;height:27px}' + T + '.tw-wa-tip{border:1px solid #dcdce2;border-radius:4px;box-shadow:none;font-size:15px}',
+      T + '.tw-toast{border:1px solid #dcdce2;border-radius:6px;box-shadow:none;font-size:15px;padding:10px 34px 10px 10px}' + T + '.tw-toast b{font-weight:600}' + T + '.tw-toast img{width:48px;height:64px;border-radius:0;background:#f3f2f2}' + T + '.tw-toast small{font-size:14px;opacity:1;color:#555}' + T + '.tw-toast-x{opacity:1}',
+      T + '.tw-cd{background:#121212!important;color:#fff!important;font-size:15px}' + T + '.tw-cd-t span{border-radius:4px}',
+      T + '.tw-live{border-radius:4px;background:#e9e9ee;color:#121212;font-size:15px;font-weight:500;padding:8px 12px}' + T + '.tw-live:has(.tw-ico) i{display:none}' + T + '.tw-stock{color:#121212;font-size:15px}' + T + '.tw-stock-bar{height:4px;border-radius:0;background:#e9e9ee}' + T + '.tw-stock-bar i{border-radius:0;background:#121212}',
+      V + '{border-radius:6px;box-shadow:none;color:#121212}' + V + ' h3{font-size:26px!important;font-weight:500!important;color:#121212;margin-bottom:8px}' + V + ' p{font-size:16px;opacity:1;color:#555}' + V + '>.tw-x{display:flex;align-items:center;justify-content:center;width:44px;height:44px;top:12px;right:12px;padding:0;border:1px solid #dcdce2;border-radius:50%;background:#fff;color:#121212;opacity:1;z-index:2}' + V + ':not(.media) h3:first-child{padding:0 44px}',
+      V + ' .tw-in,' + V + ' .tw-fit-in input{min-height:48px;border:1px solid #8a8a90;border-radius:4px;font-size:16px;color:#121212}' + V + ' .tw-err{color:#b3261e;font-size:15px}' + V + ' .tw-fine,' + V + ' .tw-exp{font-size:14px;opacity:1;color:#555}' + V + ' .tw-code{border:1px dashed #121212;font-weight:700}',
+      V + ' .tw-gift{display:flex;justify-content:center;margin:4px 0 12px}' + V + ' .tw-scratch{border-radius:0;box-shadow:none}' + V + ' .tw-scratch-prize{background:#e9e9ee}' + V + ' .tw-scratch-prize b{color:#121212;font-weight:700}' + V + ' .tw-scratch-prize span{font-size:15px;opacity:1}',
+      V + ' .tw-fit-warn{background:#e9e9ee;color:#121212;border-radius:4px;font-size:15px}' + V + ' .tw-fit-tip,' + V + ' .tw-fit-sub{font-size:15px;opacity:1;color:#555}' + V + ' .tw-rvf-stars button.on{color:#121212}' + V + ' .tw-rvf-add{border:1px dashed #8a8a90;border-radius:4px;min-height:44px;font-size:15px}' + V + ' .tw-rr-promo{border:0;border-radius:4px;background:#e9e9ee;font-size:16px}',
+      T + '.tw-wch{text-shadow:none}' + T + '.tw-wch button{border-radius:4px;box-shadow:none;min-height:44px;font-size:15px;font-weight:600;color:#121212}',
+      T + '.tw-up-c small{color:#121212}' + T + '.tw-drawer{box-shadow:none;border-left:1px solid #dcdce2}' + T + ':is(.tw-launch,.tw-wa a,.tw-toast-x,.tw-sticky .tw-btn,.tw-modal button):focus-visible{outline:3px solid #2f6fdb;outline-offset:2px}',
+      T + '.tw-stars{color:#121212}' + T + '.tw-rv-bar i{height:4px;border-radius:0}' + T + '.tw-rv-bar i span{background:#121212}',
+      T + '.tw-bd-ship{border-radius:4px;margin-left:0;font-size:12px;font-weight:600}' + T + '.tw-bd-tag{margin-right:6px}' + T + '.tw-wish-fab{border:1px solid #dcdce2;box-shadow:none}' + T + '.free-shipping-message svg{color:#121212!important;fill:#121212!important}',
+      V + ':has(.tw-scratch){padding-top:68px}' + 'html.nb-ficha.nb-tienda .tw-wa-tip{display:none}', // en la ficha el cartelito tapaba el botón de compra
       /* encabezado */
       T + '.nav-desktop-container{display:none!important}',
       T + '.js-head-main{border-bottom:1px solid #dcdce2}',
