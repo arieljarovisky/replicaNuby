@@ -823,7 +823,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     box.appendChild(body);
     function fmtRow(r, hist) {
       var s = r.stats || {};
-      var tag = r.role === 'gancho' ? '<span class="tag">gancho</span> ' : '';
+      var tag = r.role === 'gancho' ? '<span class="tag">gancho</span> ' : r.role === 'votada' ? '<span class="tag">más votada</span> ' : '';
       var res = hist ? '<td style="text-align:right">' + n(r.units) + ' u.' + (r.revenue ? '<div class="muted">' + money(r.revenue) + '</div>' : '') + '</td><td style="text-align:right" class="muted">' + (r.avgPerDay != null ? n(r.avgPerDay) + ' u./día' : '—') + '</td>'
         : '<td style="text-align:right">' + (s.stock != null ? n(s.stock) : '∞') + '</td>';
       return '<tr>' + (hist ? '<td class="muted" style="white-space:nowrap">' + esc(r.day.slice(8, 10) + '/' + r.day.slice(5, 7)) + '</td>' : '') +
@@ -852,7 +852,30 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
         api('/stores/' + state.store.id + '/flash/regenerate', { method: 'POST' }).then(function (r) { draw(r); toast('Ofertas de hoy actualizadas'); }).catch(function (er) { toast(er.message); e.target.disabled = false; e.target.textContent = '↻ Elegir de nuevo hoy'; });
       } })]));
     }
-    api('/stores/' + state.store.id + '/flash').then(draw).catch(function (e) { body.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+    // Votación del canal de Instagram: la ganadora entra primero en las ofertas de mañana
+    var voteBox = h('div', { style: 'margin-top:18px' });
+    box.appendChild(voteBox);
+    function drawVote(d) {
+      voteBox.innerHTML = '';
+      var t = new Date(Date.parse(d.day) + 86400000).toISOString().slice(0, 10);
+      var cur = (d.votes || []).filter(function (v) { return v.day === t; })[0];
+      var sel = h('select', { 'aria-label': 'Prenda más votada' }, [h('option', { value: '', text: 'Sin votación' })].concat((d.garments || []).map(function (g) { return h('option', { value: g.key, text: g.label }); })));
+      sel.value = cur ? cur.garment : '';
+      var info = h('p', { 'class': 'muted', style: 'font-size:12px;margin-top:8px' });
+      voteBox.appendChild(h('h3', { text: 'Votación del canal de Instagram', style: 'margin:0 0 6px' }));
+      voteBox.appendChild(h('p', { 'class': 'muted', style: 'margin:0 0 8px', text: 'Elegí la prenda que ganó: mañana (' + t.slice(8, 10) + '/' + t.slice(5, 7) + ') ocupa hasta la mitad de las ofertas. Se puede cambiar hasta la medianoche.' }));
+      voteBox.appendChild(h('div', { 'class': 'row' }, [sel,
+        h('button', { type: 'button', 'class': 'btn small', text: 'Guardar ganadora', onclick: function (e) {
+          var b = e.target; b.disabled = true;
+          api('/stores/' + state.store.id + '/flash/vote', { method: 'POST', body: { day: t, garment: sel.value } }).then(function () { toast(sel.value ? 'Mañana entra ' + sel.options[sel.selectedIndex].text : 'Votación borrada'); }).catch(function (er) { toast(er.message); }).then(function () { b.disabled = false; });
+        } }),
+        h('button', { type: 'button', 'class': 'btn ghost small', text: 'Ver qué prendas se pueden votar', onclick: function (e) {
+          var b = e.target; b.disabled = true; info.textContent = 'Revisando stock…';
+          api('/stores/' + state.store.id + '/flash/vote-options').then(function (r) { info.textContent = 'Productos que pueden entrar mañana: ' + r.options.map(function (o) { return o.label + ' ' + o.products; }).join(' · '); }).catch(function (er) { info.textContent = er.message; }).then(function () { b.disabled = false; });
+        } })]));
+      voteBox.appendChild(info);
+    }
+    api('/stores/' + state.store.id + '/flash').then(function (d) { draw(d); drawVote(d); }).catch(function (e) { body.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
     return box;
   }
 

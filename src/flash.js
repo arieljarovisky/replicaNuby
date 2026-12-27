@@ -23,6 +23,23 @@ function effectivePct(cfg, row) {
   if (row.role === 'gancho') return Math.min(cfg.hookPct, cfg.maxPct);
   return Math.max(cfg.minPct, Math.min(cfg.maxPct, stored));
 }
+// Prendas que se pueden votar en el canal de Instagram. Se reconocen por el nombre del producto y sus categorías.
+const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const GARMENTS = [
+  { key: 'corpinos', label: 'Corpiños', re: /corpin/ },
+  { key: 'bombachas', label: 'Bombachas', re: /bombacha|colaless|vedetina/ },
+  { key: 'fajas', label: 'Fajas', re: /\bfajas?\b/ },
+  { key: 'boxers', label: 'Bóxers', re: /\bboxers?\b/ },
+  { key: 'medias', label: 'Medias', re: /^(medias?|soquetes?)\b/, not: /panty/ }, // en esta tienda las pantys no son medias
+  { key: 'pijamas', label: 'Pijamas', re: /pijama/ },
+  { key: 'deportivo', label: 'Ropa deportiva', re: /deportiv/ }
+];
+function isGarment(p, key) {
+  const g = GARMENTS.find((x) => x.key === key);
+  if (!g) return false;
+  const texts = [p.name].concat(p.categoryNames || []).map(plain);
+  return !(g.not && g.not.test(texts[0])) && texts.some((t) => g.re.test(t));
+}
 function charging(store) { const c = cfgOf(store); return !!(c.enabled && c.audience !== 'test' && c.applyDiscount !== false); }
 
 const arDay = (ms = Date.now()) => new Date(ms - 3 * 3600000).toISOString().slice(0, 10);
@@ -45,6 +62,14 @@ async function migrate() {
       stats JSONB,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (store_id, day, product_id)
+    );
+    -- Prenda más votada en el canal de Instagram: entra primero en las ofertas de ese día
+    CREATE TABLE IF NOT EXISTS flash_votes (
+      store_id BIGINT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      day DATE NOT NULL,
+      garment TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (store_id, day)
     );
   `);
 }
@@ -105,6 +130,7 @@ function productInfo(store, p) {
     price: prices.length ? Math.min(...prices) : 0, onSale,
     category: (p.categories || [])[0] ? String(p.categories[0].id) : '',
     categoryName: (p.categories || [])[0] ? tn.pickLang(p.categories[0].name) : '',
+    categoryNames: (p.categories || []).map((c) => tn.pickLang(c.name)),
     image: (p.images && p.images[0] && p.images[0].src) || '',
     url: p.canonical_url || (tn.storeUrl(store) ? `${tn.storeUrl(store)}/productos/${tn.pickLang(p.handle)}/` : '')
   };
@@ -120,8 +146,9 @@ function jitter(day, id) { let h = 2166136261; const s = day + ':' + id; for (le
  * Elige las ofertas de un día. Pura (sin base de datos ni API) para poder probarla.
  * products: productInfo[], sales: {id: unidades 30 días}, seen: {id: {views, adds}},
  * past: [{day, product_id, units}] ofertas anteriores con lo que vendieron ese día
+ * vote: prenda más votada (clave de GARMENTS); ocupa hasta la mitad de los lugares, con las mismas condiciones que el resto
  */
-function pick({ day, cfg, products, sales, seen, past }) {
+function pick({ day, cfg, products, sales, seen, past, vote }) {
   const exclude = new Set((cfg.exclude || []).map((x) => String(x && typeof x === 'object' ? x.productId : x)).filter(Boolean));
   const lastShown = {}, history = {};
   (past || []).forEach((d) => {
@@ -172,10 +199,20 @@ function pick({ day, cfg, products, sales, seen, past }) {
   const usedCat = new Set();
   const catKey = (x) => x.p.category || x.p.name.split(/\s+/)[0].toLowerCase();
   const take = (x, role, pct, reason) => { picks.push({ ...x, role, pct, reason }); usedCat.add(catKey(x)); };
+  const pushPct = (x) => clamp(round5(cfg.minPct + (cfg.maxPct - cfg.minPct) * Math.pow(Math.max(x.overstock, x.gap), 1.5)), cfg.minPct, cfg.maxPct);
+
+  // 0) La prenda más votada en el canal: primero los descansados; si no hay, los que descansaron más
+  if (vote) {
+    const label = (GARMENTS.find((g) => g.key === vote) || {}).label;
+    pool.filter((x) => isGarment(x.p, vote))
+      .sort((a, b) => a.resting - b.resting || (a.resting ? b.rest - a.rest : 0) || b.score - a.score)
+      .slice(0, Math.ceil(cfg.count / 2))
+      .forEach((x) => take(x, 'votada', pushPct(x), `Ganó la votación del canal (${label})`));
+  }
 
   // 1) Gancho: uno de los más vendidos con un descuento chico, para que la sección atraiga clics
   if (cfg.hook && cfg.count >= 3) {
-    const hook = pool.filter((x) => x.units >= 2 && !x.resting).sort((a, b) => b.units - a.units || b.score - a.score)[0];
+    const hook = pool.filter((x) => x.units >= 2 && !x.resting && !picks.some((y) => y.p.id === x.p.id)).sort((a, b) => b.units - a.units || b.score - a.score)[0];
     if (hook) take(hook, 'gancho', round5(cfg.hookPct) || cfg.hookPct, `Gancho: de los más vendidos (${hook.units} u. en 30 días)`);
   }
   // 2) El resto: los que más necesitan el empujón, uno por categoría
@@ -188,8 +225,7 @@ function pick({ day, cfg, products, sales, seen, past }) {
       if (picks.length >= cfg.count) break;
       if (picks.some((y) => y.p.id === x.p.id)) continue;
       if (pass && usedCat.has(catKey(x))) continue;
-      const push = Math.max(x.overstock, x.gap);
-      const pct = clamp(round5(cfg.minPct + (cfg.maxPct - cfg.minPct) * Math.pow(push, 1.5)), cfg.minPct, cfg.maxPct);
+      const pct = pushPct(x);
       const reasons = [];
       if (x.overstock >= 0.35) reasons.push(x.units ? `stock para ${Math.round(x.cover)} días al ritmo actual (${x.p.stock} u., ${x.units} vendidas en 30 días)` : `${x.p.stock} u. en stock y sin ventas en 30 días`);
       if (x.gap >= 0.25) reasons.push(`la miraron ${x.views} personas y solo ${x.adds} la agregaron`);
@@ -199,7 +235,55 @@ function pick({ day, cfg, products, sales, seen, past }) {
       take(x, 'empuje', pct, reasons.join(' · '));
     }
   }
-  return { picks, skipped, storeRate };
+  const votable = {}; // cuántos productos de cada prenda cumplen las condiciones
+  GARMENTS.forEach((g) => { votable[g.key] = pool.filter((x) => isGarment(x.p, g.key)).length; });
+  return { picks, skipped, storeRate, votable };
+}
+
+// Datos para elegir las ofertas de un día
+async function loadInputs(store, day) {
+  const [raw, orders, seen, pastRows] = await Promise.all([
+    allProducts(store), paidOrders(store, 30), interest(store, 14),
+    query(`SELECT day::text AS day, product_id::text AS product_id FROM flash_deals WHERE store_id=$1 AND day < $2 AND day >= $2::date - 60`, [store.id, day]).then((r) => r.rows)
+  ]);
+  const products = raw.map((p) => productInfo(store, p));
+  const sales = {};
+  const byDay = {}; // unidades por día y producto, para saber cómo le fue a cada oferta anterior
+  orders.forEach((o) => {
+    const d = arDay(Date.parse(o.created_at));
+    (o.products || []).forEach((l) => {
+      const id = String(l.product_id); const q = Number(l.quantity) || 0;
+      sales[id] = (sales[id] || 0) + q;
+      byDay[d + ':' + id] = (byDay[d + ':' + id] || 0) + q;
+    });
+  });
+  const past = pastRows.map((r) => ({ ...r, units: byDay[r.day + ':' + r.product_id] || 0 }));
+  return { products, sales, seen, past };
+}
+
+/* ---------------- votación del canal ---------------- */
+const addDays = (day, n) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
+async function votes(store) {
+  const { rows } = await query('SELECT day::text AS day, garment FROM flash_votes WHERE store_id=$1 AND day >= $2 ORDER BY day', [store.id, arDay()]);
+  return rows.map((r) => ({ ...r, label: (GARMENTS.find((g) => g.key === r.garment) || {}).label || r.garment }));
+}
+// Prendas para poner en la encuesta: solo sirven las que tienen productos que puedan entrar mañana
+async function voteOptions(store) {
+  const day = addDays(arDay(), 1);
+  const { votable } = pick({ day, cfg: cfgOf(store), ...(await loadInputs(store, day)) });
+  return GARMENTS.map((g) => ({ key: g.key, label: g.label, products: votable[g.key] }));
+}
+// Guarda la ganadora para un día que todavía no empezó (las ofertas de hoy no se tocan). garment vacío = borrar
+async function setVote(store, day, garment) {
+  const today = arDay();
+  day = day || addDays(today, 1);
+  const bad = (m) => Object.assign(new Error(m), { status: 400 });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(Date.parse(day)) || addDays(day, 0) !== day) throw bad('Fecha inválida');
+  if (day <= today || day > addDays(today, 14)) throw bad('Elegí un día entre mañana y dentro de 14 días');
+  if (!garment) { await query('DELETE FROM flash_votes WHERE store_id=$1 AND day=$2', [store.id, day]); return; }
+  if (!GARMENTS.some((g) => g.key === garment)) throw bad('Prenda inválida');
+  await query(`INSERT INTO flash_votes (store_id, day, garment) VALUES ($1,$2,$3)
+               ON CONFLICT (store_id, day) DO UPDATE SET garment=$3, created_at=now()`, [store.id, day, garment]);
 }
 
 /* ---------------- generación diaria ---------------- */
@@ -214,23 +298,12 @@ async function ensureToday(store, { force = false } = {}) {
   if (inflight.has(key)) return inflight.get(key);
   const job = (async () => {
     const cfg = cfgOf(store);
-    const [raw, orders, seen, pastRows] = await Promise.all([
-      allProducts(store), paidOrders(store, 30), interest(store, 14),
-      query(`SELECT day::text AS day, product_id::text AS product_id FROM flash_deals WHERE store_id=$1 AND day < $2 AND day >= $2::date - 60`, [store.id, day]).then((r) => r.rows)
+    const [inputs, voted] = await Promise.all([
+      loadInputs(store, day),
+      query('SELECT garment FROM flash_votes WHERE store_id=$1 AND day=$2', [store.id, day]).then((r) => (r.rows[0] || {}).garment)
     ]);
-    const products = raw.map((p) => productInfo(store, p));
-    const sales = {};
-    const byDay = {}; // unidades por día y producto, para saber cómo le fue a cada oferta anterior
-    orders.forEach((o) => {
-      const d = arDay(Date.parse(o.created_at));
-      (o.products || []).forEach((l) => {
-        const id = String(l.product_id); const q = Number(l.quantity) || 0;
-        sales[id] = (sales[id] || 0) + q;
-        byDay[d + ':' + id] = (byDay[d + ':' + id] || 0) + q;
-      });
-    });
-    const past = pastRows.map((r) => ({ ...r, units: byDay[r.day + ':' + r.product_id] || 0 }));
-    const { picks, skipped } = pick({ day, cfg, products, sales, seen, past });
+    const { products } = inputs;
+    const { picks, skipped } = pick({ day, cfg, ...inputs, vote: voted });
     await query('DELETE FROM flash_deals WHERE store_id=$1 AND day=$2', [store.id, day]);
     let pos = 0;
     for (const x of picks) {
@@ -321,7 +394,7 @@ async function adminView(store) {
     const res = byDay[r.day + ':' + r.product_id] || { units: 0, revenue: 0 };
     return { ...r, pct: effectivePct(cfgOf(store), r), price: Number(r.price), stats: s, units: res.units, revenue: res.revenue, avgPerDay: s.units30 != null ? Math.round(s.units30 / 30 * 10) / 10 : null };
   });
-  return { day, endsAt: endOfDay(day), charging: charging(store), today: out.filter((r) => r.day === day), history: out.filter((r) => r.day !== day), lastRun: lastRun.get(String(store.id)) || null };
+  return { day, endsAt: endOfDay(day), charging: charging(store), votes: await votes(store), garments: GARMENTS.map((g) => ({ key: g.key, label: g.label })), today: out.filter((r) => r.day === day), history: out.filter((r) => r.day !== day), lastRun: lastRun.get(String(store.id)) || null };
 }
 
-module.exports = { DEFAULTS, cfgOf, charging, migrate, pick, ensureToday, todayMap, publicDeals, adminView, arDay };
+module.exports = { GARMENTS, isGarment, votes, voteOptions, setVote, DEFAULTS, cfgOf, charging, migrate, pick, ensureToday, todayMap, publicDeals, adminView, arDay };

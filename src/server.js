@@ -599,6 +599,20 @@ admin.post('/stores/:id/flash/regenerate', asyncH(async (req, res) => {
   res.json({ ...(await flash.adminView(s)), promotionId: s.bundle_promotion_id || null });
 }));
 
+// Votación del canal de Instagram: qué prendas se pueden ofrecer y cuál ganó para un día
+admin.get('/stores/:id/flash/vote-options', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  if (!s.access_token) return res.status(400).json({ error: 'La tienda no está conectada con Tiendanube' });
+  res.json({ options: await flash.voteOptions(s) });
+}));
+admin.post('/stores/:id/flash/vote', asyncH(async (req, res) => {
+  const s = await storeParam(req, res); if (!s) return;
+  const b = req.body || {};
+  try { await flash.setVote(s, b.day, b.garment); }
+  catch (e) { if (e.status === 400) return res.status(400).json({ error: e.message }); throw e; }
+  res.json({ ok: true, votes: await flash.votes(s) });
+}));
+
 admin.get('/stores/:id/bundle', asyncH(async (req, res) => {
   const s = await storeParam(req, res); if (!s) return;
   res.json({ promotionId: s.bundle_promotion_id || null, log: bundleLog.slice(0, 15) });
