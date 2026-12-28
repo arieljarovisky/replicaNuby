@@ -590,8 +590,15 @@
       return X.el('a', { href: r[1], target: '_blank', rel: 'noopener', 'aria-label': r[0] + ' de Lupo Argentina', html: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + r[2] + '"/></svg>' });
     }));
   }
-  // Horario del showroom: 10 a 17 h. Los textos de Tiendanube (pie, Locales) todavía dicen 9 a 16
-  NB.hours = function (t) { return t.replace(/\b9 a 16(?= ?h)/g, '10 a 17'); };
+  // Showroom: lunes, martes, miércoles y viernes de 10 a 17 h, con o sin turno (el turno da prioridad).
+  // Los textos de Tiendanube (pie, Locales, Guía de fajas) todavía dicen lunes a viernes, 9 a 16 y solo con cita previa
+  NB.hours = function (t) {
+    return t.replace(/\b9 a 16(?= ?h)/g, '10 a 17')
+      .replace(/\bde lunes a viernes(?= de 10 a 17 ?h)/g, 'los lunes, martes, miércoles y viernes')
+      .replace(/\b(l)unes a viernes(?= de 10 a 17 ?h)/gi, '$1unes, martes, miércoles y viernes')
+      .replace(/^(\s*)solo con cita previa(?=\.?\s*$)/i, '$1Podés venir sin turno; con turno tenés prioridad')
+      .replace(/\bsolo con cita previa/gi, 'con o sin turno');
+  };
   // Locales y Guía de fajas: en la tarjeta, el globo y la sección del showroom, reservar online primero y el WhatsApp como segunda opción
   NB.turnoBtn = function (main) {
     [].slice.call(main.querySelectorAll('a.lloc-btn-primario,a.lg-show-btn')).forEach(function (w) {
@@ -600,8 +607,8 @@
       w.classList.remove('lloc-btn-primario'); w.classList.add('nb-turno2'); w.parentNode.insertBefore(b, w);
     });
   };
-  // El turno se pide por la web o por WhatsApp: los textos de la guía solo nombraban WhatsApp
-  var DOS = [['Agendá una cita por WhatsApp y vení', 'Reservá tu turno en la web o por WhatsApp y vení'], ['Agendá una cita por WhatsApp y te atendemos', 'Reservá tu turno en la web o por WhatsApp y te atendemos'], ['Mandanos un WhatsApp con el día y horario que te queda bien.', 'Elegí día y horario en la web, o escribinos por WhatsApp.'], ['Te respondemos con la cita confirmada.', 'Te mandamos la confirmación por WhatsApp.']];
+  // Se puede venir sin turno, y el turno se pide por la web o por WhatsApp: los textos de la guía solo nombraban la cita por WhatsApp
+  var DOS = [['Agendá una cita por WhatsApp y vení', 'Podés venir sin turno, y si reservás en la web o por WhatsApp tenés prioridad. Vení'], ['Agendá una cita por WhatsApp y te atendemos', 'Podés venir sin turno, y si reservás en la web o por WhatsApp tenés prioridad. Te atendemos'], ['Mandanos un WhatsApp con el día y horario que te queda bien.', 'Elegí día y horario en la web, o escribinos por WhatsApp.'], ['Te respondemos con la cita confirmada.', 'Te mandamos la confirmación por WhatsApp.']];
   NB.dosVias = function (t) {
     if (t.trim() === 'Escribinos') return t.replace('Escribinos', 'Pedí tu turno');
     DOS.forEach(function (d) { t = t.replace(d[0], d[1]); }); return t;

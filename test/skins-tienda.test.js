@@ -136,9 +136,14 @@ test('pie: redes con la cuenta de Lupo Argentina y su ícono', () => {
   assert.deepEqual(S.REDES.map((r) => r[1]), ['https://www.instagram.com/lupoargentina/', 'https://www.facebook.com/lupoargentina/', 'https://www.tiktok.com/@lupoargentina']);
   S.REDES.forEach((r) => assert.match(r[2], /^[Mm][\d.]/));
 });
-test('horario del showroom: 10 a 17 h', () => {
-  assert.equal(S.hours('Lunes a viernes de 9 a 16 h, solo con cita previa'), 'Lunes a viernes de 10 a 17 h, solo con cita previa');
-  assert.equal(S.hours('Lunes a viernes de 10 a 17 h'), 'Lunes a viernes de 10 a 17 h');
+test('horario del showroom: 10 a 17 h, sin jueves, con o sin turno', () => {
+  const pie = 'Lunes, martes, miércoles y viernes de 10 a 17 h, con o sin turno';
+  assert.equal(S.hours('Lunes a viernes de 9 a 16 h, solo con cita previa'), pie);
+  assert.equal(S.hours(pie), pie);
+  assert.equal(S.hours('lunes a viernes de 10 a 17 h'), 'lunes, martes, miércoles y viernes de 10 a 17 h');
+  assert.equal(S.hours('Villa Crespo (CABA), de lunes a viernes de 9 a 16 h.'), 'Villa Crespo (CABA), los lunes, martes, miércoles y viernes de 10 a 17 h.');
+  assert.equal(S.hours('Solo con cita previa'), 'Podés venir sin turno; con turno tenés prioridad');
+  assert.equal(S.hours('Equipo: lunes a viernes de 9 a 17 h'), 'Equipo: lunes a viernes de 9 a 17 h');
   assert.equal(S.hours('talles 9 a 16'), 'talles 9 a 16');
 });
 test('turnos: botón en la tarjeta del showroom, una sola vez y no en los otros locales', () => {
@@ -158,9 +163,9 @@ test('preguntas frecuentes: asistente las 24 horas y equipo de 9 a 17', () => {
   undo.forEach((f) => f());
   assert.equal(p[1].textContent, 'Lunes a viernes de 9 a 16 h');
 });
-test('turnos: la guía nombra la web y WhatsApp, sin repetir el cambio', () => {
+test('turnos: la guía dice que se puede venir sin turno, sin repetir el cambio', () => {
   const t = S.dosVias('Agendá una cita por WhatsApp y te atendemos en nuestro showroom.');
-  assert.equal(t, 'Reservá tu turno en la web o por WhatsApp y te atendemos en nuestro showroom.');
+  assert.equal(t, 'Podés venir sin turno, y si reservás en la web o por WhatsApp tenés prioridad. Te atendemos en nuestro showroom.');
   assert.equal(S.dosVias(t), t);
   assert.equal(S.dosVias('Escribinos'), 'Pedí tu turno');
 });
