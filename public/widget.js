@@ -1651,8 +1651,22 @@
   /* ================================================================== */
   /* 11. Carrusel de reels en el home                                    */
   /* ================================================================== */
+  // % por transferencia que cobra la tienda, leído de los productos de la página: si cambia en Tiendanube, cambia solo.
+  // Si la página no lo trae, vale el del panel (0 = no mostrar).
+  function storeTransferPct(fallback) {
+    if (!(Number(fallback) > 0)) return 0;
+    var nodes = $$('[data-variants]');
+    for (var i = 0; i < nodes.length; i++) {
+      var v; try { v = JSON.parse(nodes[i].getAttribute('data-variants'))[0]; } catch (e) { continue; }
+      var full = v && Number(v.price_number), txt = v && v.price_with_payment_discount_short;
+      var off = txt ? Number(String(txt).replace(/[^\d,]/g, '').replace(',', '.')) : 0;
+      if (full > 0 && off > 0 && off <= full) return Math.round((1 - off / full) * 100);
+    }
+    return Number(fallback);
+  }
   function reels() {
     var cfg = C.reels;
+    var transferPct = storeTransferPct(cfg.transferDiscount);
     if (!cfg.enabled || !(isHome() || PREVIEW && window.TW_PREVIEW_PAGE === 'home')) return;
     var items = (cfg.items || []).filter(function (it) { return it && safeUrl(it.video); });
     if (!items.length) return;
@@ -1756,7 +1770,7 @@
           meta.innerHTML = '<a class="tw-reel-prod" href="' + esc(url) + '">' + (cfgR.showThumb && safeUrl(p.image) ? '<img src="' + esc(p.image) + '" alt="" loading="lazy">' : '') + '<span class="tw-reel-name">' + esc(p.name) + '</span></a>' +
             '<div class="tw-reel-price">' + (p.priceValue ? fmt(p.priceValue) : esc(p.price || '')) + '</div>' +
             (cfgR.installmentsText ? '<div class="tw-reel-inst" style="color:' + esc(cfgR.installmentsColor) + '">' + esc(cfgR.installmentsText) + '</div>' : '') +
-            (Number(cfgR.transferDiscount) > 0 && p.priceValue ? '<div class="tw-reel-tr" style="color:' + esc(cfgR.transferColor) + '">' + fmt(p.priceValue * (1 - Number(cfgR.transferDiscount) / 100)) + ' ' + esc(cfgR.transferText) + '</div>' : '');
+            (transferPct > 0 && p.priceValue ? '<div class="tw-reel-tr" style="color:' + esc(cfgR.transferColor) + '">' + fmt(p.priceValue * (1 - transferPct / 100)) + ' ' + esc(cfgR.transferText) + '</div>' : '');
           var buy = el('a', { 'class': 'tw-reel-buy', href: url, text: cfgR.buttonText, style: 'background:' + cfgR.buttonBg + ';color:' + cfgR.buttonColor });
           buy.addEventListener('click', function () { emit('reel_click', { product: it.productId }); });
           meta.appendChild(buy);
