@@ -178,7 +178,7 @@ async function couponFor(store, cart, cfg) {
   if (cart.coupon_code) return { code: cart.coupon_code, pct: cart.coupon_pct != null ? Number(cart.coupon_pct) : null, expires: cart.coupon_expires };
   const t = tierFor(cfg, cart.total);
   if (!t) return null;
-  const c = await sf.createCoupon(store, { type: 'percentage', value: t.pct }, { prefix: cfg.couponPrefix || 'VOLVE', days: cfg.couponDays || 3, combine: !!cfg.couponCombine });
+  const c = await sf.createCoupon(store, { type: 'percentage', value: t.pct }, { prefix: cfg.couponPrefix || 'VOLVE', days: cfg.couponDays || 3, combine: cfg.couponCombine !== false });
   await query('UPDATE abandoned_carts SET coupon_code=$3, coupon_pct=$4, coupon_expires=$5 WHERE store_id=$1 AND id=$2', [store.id, cart.id, c.code, t.pct, c.expires]);
   return { code: c.code, pct: t.pct, expires: c.expires };
 }

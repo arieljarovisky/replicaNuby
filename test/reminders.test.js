@@ -127,15 +127,15 @@ test('restaurar un carrito le devuelve el estado que tenía; uno recuperado no s
   assert.equal(await jobs.discardCarts(store, ['1', '2'], true), 1);
   assert.deepEqual((await why('abandoned_carts')).map((c) => c.status), ['pending', 'recovered']);
 });
-test('el cupón del carrito se suma a otras promos solo si está activado', async () => {
+test('el cupón del carrito se suma a otras promos, salvo que lo apaguen', async () => {
   const post = tn.post, made = [];
   tn.post = async (s, path, body) => { if (path === '/coupons') made.push(body.combines_with_other_discounts); return { id: made.length }; };
   try {
-    for (const couponCombine of [undefined, true]) {
+    for (const couponCombine of [undefined, false]) {
       await query('DELETE FROM abandoned_carts WHERE store_id=998');
       store.config = cfg({ autoCoupon: true, discountTiers: [{ min: 0, pct: 10 }], couponCombine });
       carts = [cart(2 * H)]; await jobs.syncAbandoned(store);
     }
   } finally { tn.post = post; }
-  assert.deepEqual(made, [false, true]);
+  assert.deepEqual(made, [true, false]);
 });
