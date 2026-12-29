@@ -1339,7 +1339,8 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       help: 'Se usa la escala más alta que alcance el carrito. Si no alcanza ninguna, se manda sin cupón.' },
     { k: 'couponInLink', l: 'El link del mensaje abre el carrito con el cupón ya aplicado', t: 'bool', full: 1, def: true, when: ['autoCoupon', true] },
     { k: 'couponDays', l: 'El cupón vence a los (días)', t: 'number', def: 3, when: ['autoCoupon', true] },
-    { k: 'couponPrefix', l: 'Prefijo del cupón', t: 'text', def: 'VOLVE', when: ['autoCoupon', true], help: 'Ej.: VOLVE7K3P9Q. Un solo uso, no se suma con otros descuentos.' },
+    { k: 'couponCombine', l: 'El cupón se suma a las otras promos (ofertas, cantidad, transferencia)', t: 'bool', full: 1, def: false, when: ['autoCoupon', true], help: 'Si está apagado, Tiendanube rechaza el cupón cuando el carrito ya tiene una promo, y al usarlo se pierde el descuento por transferencia. Vale para los cupones nuevos.' },
+    { k: 'couponPrefix', l: 'Prefijo del cupón', t: 'text', def: 'VOLVE', when: ['autoCoupon', true], help: 'Ej.: VOLVE7K3P9Q. Un solo uso.' },
     { k: 'couponCode', l: 'Código fijo a ofrecer (opcional)', t: 'text', when: ['autoCoupon', false], help: 'Tiene que existir en Tiendanube → Descuentos. Se muestra en el email y como {code} en WhatsApp.' },
     { k: 'template.name', l: 'Plantilla de WhatsApp', t: 'text', def: 'carrito_abandonado', help: 'Nombre exacto de la plantilla aprobada en Meta', when: ['whatsapp', true] },
     { k: 'template.language', l: 'Idioma', t: 'text', def: 'es_AR', when: ['whatsapp', true] },
@@ -1619,7 +1620,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
       if (cfg.whatsapp && !st.whatsapp) ch.push(h('div', { 'class': 'pv-warn', html: 'WhatsApp todavía no está conectado (faltan WA_TOKEN y WA_PHONE_NUMBER_ID en Railway). Detalle en <a href="#/setup">Instalación</a>.' }));
       pane.appendChild(sec('2', '¿Por dónde?', 'Si el cliente dejó los dos datos, le llega por los dos.', ch));
       pane.appendChild(sec('3', '¿Le regalás un descuento?', 'Un cupón ayuda a que vuelva. Lo podés generar solo, según cuánto sumaba el carrito, o poner un código fijo que ya tengas en Tiendanube.',
-        [fields(['autoCoupon', 'discountTiers', 'couponDays', 'couponInLink', 'couponPrefix', 'couponCode'])]));
+        [fields(['autoCoupon', 'discountTiers', 'couponDays', 'couponCombine', 'couponInLink', 'couponPrefix', 'couponCode'])]));
       if (cfg.email) pane.appendChild(sec('4', 'Texto del email', 'Usá {name} para el nombre del cliente. Los productos, el total y el cupón se agregan solos.', [fields(['emailSubject', 'emailTitle', 'emailText', 'emailButton'])]));
       if (cfg.whatsapp) {
         var testIn = h('input', { placeholder: 'Tu número, ej. 1155556666', style: 'max-width:240px' });
