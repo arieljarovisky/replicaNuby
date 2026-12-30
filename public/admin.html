@@ -1114,6 +1114,7 @@ details.adv summary::before{content:"▸ ";color:var(--muted)}details.adv[open] 
     { k: 'photoCoupon.enabled', l: 'Cupón de regalo a quien suba una foto', t: 'bool', def: true, full: 1 },
     { k: 'photoCoupon.pct', l: '% de descuento', t: 'number', def: 10, when: ['photoCoupon.enabled', true] },
     { k: 'photoCoupon.days', l: 'Vence a los (días)', t: 'number', def: 30, when: ['photoCoupon.enabled', true] },
+    { k: 'photoCoupon.combine', l: 'El cupón se suma a las otras promos (ofertas, cantidad, transferencia)', t: 'bool', full: 1, def: true, when: ['photoCoupon.enabled', true], help: 'Si está apagado, Tiendanube rechaza el cupón cuando el carrito ya tiene otra promo' },
     { k: 'subject', l: 'Asunto del email', t: 'text', full: 1, def: '{name}, ¿qué te pareció tu compra?', when: ['email', true] },
     { k: 'title', l: 'Título del email', t: 'text', def: '¿Qué te pareció tu compra?', when: ['email', true] },
     { k: 'button', l: 'Botón del email', t: 'text', def: 'Dejar mi opinión', when: ['email', true] },

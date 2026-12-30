@@ -8,7 +8,8 @@ const msg = require('../src/messaging');
 const reviews = require('../src/reviews');
 const rr = require('../src/reviewRequests');
 let created = 0; const mails = [];
-tn.post = async () => { created++; return { id: 1 }; };
+let lastBody = null;
+tn.post = async (s, path, body) => { created++; lastBody = body; await new Promise((r) => setTimeout(r, 20)); return { id: 1 }; };
 msg.emailConfigured = () => true;
 msg.sendEmail = async (s, to, subject, html, kind) => { mails.push({ to, html }); await query("INSERT INTO messages (store_id, channel, recipient, kind, status) VALUES ($1,'email',$2,$3,'sent')", [s, to, kind]); };
 const store = { id: 997, name: 'LUPO', domain: 'lupo.ar', config: {} };
@@ -28,6 +29,7 @@ test('cupón por foto en el panel', async () => {
   await assert.rejects(rr.couponAction(store, r[0].id, 'email'), /no hay cupón/);
   await rr.couponAction(store, r[0].id, 'create'); await rr.couponAction(store, r[1].id, 'create');
   assert.equal(created, 1); assert.equal(mails.length, 0);
+  assert.equal(lastBody.combines_with_other_discounts, true);
   // cambiar el % después no altera los cupones ya creados
   store.config = { reviewRequest: { photoCoupon: { pct: 25 } } };
   r = await list();
@@ -38,5 +40,26 @@ test('cupón por foto en el panel', async () => {
   await rr.couponAction(store, r[0].id, 'email');
   assert.equal(mails[0].to, 'a@b.com'); assert.ok(mails[0].html.includes(c.code));
   assert.equal((await list())[0].coupon.mailStatus, 'sent');
+});
+test('cupón para quien manda la foto por el chat', async () => {
+  const st = { id: 997, name: 'LUPO', domain: 'lupo.ar', config: {} };
+  const get = async (id) => (String(id) === '997' ? st : null);
+  const ask = (p) => rr.chatPhotoCoupon(get, p);
+  await query("INSERT INTO review_requests (store_id, order_id, name, phone, token, status, sent_at) VALUES (997,10,'Susana','0291 15 555-0202','t997c','sent',now()),(997,11,'Vieja','11 5555-0303','t997d','sent',now() - interval '200 days'),(997,12,'Sin enviar','11 5555-0404','t997e','pending',NULL)");
+  created = 0;
+  // dos fotos seguidas: un solo cupón
+  const [a, b] = await Promise.all([ask('5492915550202'), ask('5492915550202')]);
+  assert.equal(created, 1); assert.equal(a.coupon.code, b.coupon.code);
+  assert.deepEqual([a.existed, b.existed].sort(), [false, true]);
+  const c = await ask('5492915550202');
+  assert.equal(created, 1); assert.equal(c.existed, true); assert.equal(c.coupon.code, a.coupon.code); assert.equal(c.coupon.pct, 10);
+  for (const p of ['5491155550303', '5491155550404', '5491199999999']) assert.deepEqual(await ask(p), { ok: false, reason: 'sin_pedido' });
+  await assert.rejects(ask('123'), /teléfono/);
+  // apagados: no se crea; sin combinar: se respeta
+  await query("INSERT INTO review_requests (store_id, order_id, name, phone, token, status, sent_at) VALUES (997,13,'Eva','11 5555-0505','t997f','sent',now())");
+  st.config = { reviewRequest: { photoCoupon: { enabled: false } } };
+  assert.equal((await ask('5491155550505')).reason, 'apagado');
+  st.config = { reviewRequest: { photoCoupon: { combine: false } } };
+  assert.equal((await ask('5491155550505')).ok, true); assert.equal(lastBody.combines_with_other_discounts, false);
 });
 test.after(async () => { await query('DELETE FROM stores WHERE id=997'); await pool.end(); });

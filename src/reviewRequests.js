@@ -22,7 +22,7 @@ const DEFAULTS = {
   whatsapp: true,
   defaultCountry: '54',
   template: { name: 'pedido_resena', language: 'es_AR', params: ['{name}', '{store}', '{url}', '{discount}'] },
-  photoCoupon: { enabled: true, pct: 10, days: 30, prefix: 'FOTO' }
+  photoCoupon: { enabled: true, pct: 10, days: 30, prefix: 'FOTO', combine: true }
 };
 const TEMPLATE_TEXT = 'Hola {{1}}! Gracias por comprar en {{2}} 💛\n\n¿Nos contás qué te pareció? Te lleva un minuto: {{3}}\n\n📸 Si subís una foto de tu producto, te regalamos un {{4}}% OFF para tu próxima compra.';
 function cfgOf(store) {
@@ -370,7 +370,7 @@ async function savedCoupon(store, cfg, id) {
 async function createPhotoCoupon(store, cfg, row) {
   const sf = require('./storefront');
   const pc = cfg.photoCoupon || {}, pct = photoPct(cfg);
-  const c = await sf.createCoupon(store, { type: 'percentage', value: pct }, { prefix: pc.prefix || 'FOTO', days: Number(pc.days) || 30 });
+  const c = await sf.createCoupon(store, { type: 'percentage', value: pct }, { prefix: pc.prefix || 'FOTO', days: Number(pc.days) || 30, combine: pc.combine !== false });
   await query('UPDATE review_requests SET coupon_code=$2, coupon_expires=$3, coupon_pct=$4 WHERE id=$1', [row.id, c.code, c.expires, pct]);
   return couponOut(store, c.code, pct, c.expires);
 }
@@ -382,6 +382,30 @@ function sendCouponEmail(store, cfg, row, c) {
       <p style="font-size:12px;color:#777">Válido hasta el ${escH(couponDate(c.expires))} · un solo uso</p>
       ${c.url ? `<p style="margin:24px 0"><a href="${escH(c.url)}" style="background:${storeColor(store, cfg)};color:#fff;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold">Usar mi descuento</a></p>` : ''}</div>`;
   return msg.sendEmail(store.id, row.email, `Tu ${c.pct}% OFF por compartir tu foto`, html, 'review_photo_coupon');
+}
+
+/**
+ * La persona mandó la foto por el chat de WhatsApp en vez de subirla por el link: el bot pide su cupón con el teléfono.
+ * Es el mismo cupón del pedido (uno solo, aunque mande más fotos o después suba una por el link).
+ */
+const chatCouponJobs = new Map();
+async function chatPhotoCoupon(getStore, phone) {
+  const tail = String(phone || '').replace(/\D/g, '').slice(-10);
+  if (tail.length < 10) throw httpErr('Falta el teléfono');
+  const { rows } = await query(`SELECT * FROM review_requests WHERE status IN ('sent','reviewed') AND phone IS NOT NULL AND sent_at > now() - interval '120 days' ORDER BY sent_at DESC`);
+  const row = rows.find((r) => String(msg.normalizePhone(r.phone) || '').slice(-10) === tail);
+  const store = row && await getStore(row.store_id, true);
+  if (!store) return { ok: false, reason: 'sin_pedido' };
+  const cfg = cfgOf(store);
+  const saved = await savedCoupon(store, cfg, row.id);
+  if (saved) return { ok: true, existed: true, coupon: saved };
+  if (!photoPct(cfg)) return { ok: false, reason: 'apagado' };
+  // Dos fotos seguidas no tienen que crear dos cupones
+  const running = chatCouponJobs.get(row.id);
+  if (running) return { ok: true, existed: true, coupon: await running };
+  const job = createPhotoCoupon(store, cfg, row);
+  chatCouponJobs.set(row.id, job);
+  try { return { ok: true, existed: false, coupon: await job }; } finally { chatCouponJobs.delete(row.id); }
 }
 
 /** Mensaje para copiar y pegar a mano en WhatsApp. */
@@ -544,4 +568,4 @@ function expiredHtml(store) {
 <p>Podés dejar tu opinión desde la página del producto${store ? ' en ' + escH(store.name || 'la tienda') : ''}.</p></body></html>`;
 }
 
-module.exports = { withCoupons, couponAction, pageData, TEMPLATE_TEXT, photoPct, DEFAULTS, cfgOf, migrate, sync, sendTest, preview, stats, submitPublic, submitFromOrder, requestByToken, existingFor, pageHtml, expiredHtml, statusFor };
+module.exports = { withCoupons, couponAction, chatPhotoCoupon, pageData, TEMPLATE_TEXT, photoPct, DEFAULTS, cfgOf, migrate, sync, sendTest, preview, stats, submitPublic, submitFromOrder, requestByToken, existingFor, pageHtml, expiredHtml, statusFor };

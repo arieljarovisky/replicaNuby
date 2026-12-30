@@ -467,6 +467,13 @@ app.post('/r/:token', rateLimit(10), photoBody, asyncH(async (req, res) => {
   try { res.json(await rr.submitFromOrder(store, row, b, imageSaver(store.id, req))); } catch (e) { sendErr(res, e); }
 }));
 
+// El bot de WhatsApp pide el cupón de quien mandó la foto de su compra por el chat
+app.post('/ext/photo-coupon', rateLimit(60), express.json({ limit: '10kb' }), asyncH(async (req, res) => {
+  const key = Buffer.from(process.env.NUBEBOOST_LOG_KEY || ''), given = Buffer.from(String(req.get('x-log-key') || ''));
+  if (!key.length || given.length !== key.length || !crypto.timingSafeEqual(given, key)) return res.sendStatus(401);
+  try { res.json(await rr.chatPhotoCoupon(getStore, (req.body || {}).phone)); } catch (e) { sendErr(res, e); }
+}));
+
 // Importación puntual desde otra app (p. ej. Nuby). Solo funciona mientras exista IMPORT_KEY en el servidor.
 app.post('/api/reviews/import', express.json({ limit: '5mb' }), asyncH(async (req, res) => {
   const key = process.env.IMPORT_KEY;
